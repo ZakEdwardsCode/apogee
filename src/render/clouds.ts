@@ -30,7 +30,8 @@ float cover2D(highp vec2 xz) {
 float cloudAt(highp vec2 xz, highp float h, float cov, float fine) {
   float hn = (h - cDeck.x) / (cDeck.y - cDeck.x);
   if (hn <= 0.0 || hn >= 1.0 || cov < 0.01) return 0.0;
-  float topH = mix(mix(0.3, 1.0, cov), 0.5 + 0.5 * cov, cShape.x);
+  float topH = mix(0.3, 1.0, cov);
+  if (cShape.x > 0.5) { highp vec2 r = xz + cWind.xy; topH = 0.22 + 0.62 * smoothstep(0.3, 0.75, textureLod(tFlat, r / 21000.0 + 0.3, 1.0).r) + 0.3 * textureLod(tFlat, r / 12000.0, 2.0).g; } // rolling tops
   float prof = smoothstep(0.0, 0.07, hn) * (1.0 - smoothstep(topH * 0.45, topH, hn));
   float far = clamp((0.30 - (1.0 - cov * prof) * 0.68) / 0.24, 0.0, 1.0);
   if (fine <= 0.0) return far * 0.5;
@@ -103,7 +104,7 @@ void main() {
         od *= cDeck.w;
         float hn = clamp((h - cDeck.x) / thick, 0.0, 1.0);
         // three octaves of ever softer scattering stand in for light bouncing many times inside
-        vec3 S = cSunCol * (min(ph0, 0.55) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 2.5;
+        vec3 S = cSunCol * (min(ph0, 0.55) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 2.2;
         S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.45 + 0.55 * (1.0 - d * 0.6));
         float a = 1.0 - exp(-d * cDeck.w * float(st));
         L += T * S * a; wd += t * T * a; wa += T * a; T *= 1.0 - a;

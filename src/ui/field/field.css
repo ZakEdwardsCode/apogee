@@ -32,7 +32,7 @@
 
 .af-field.is-small .af-field-left { left: 10px; top: max(10px, env(safe-area-inset-top)); width: calc(100vw - 74px); gap: 8px; } .is-small .af-steps { padding: 10px 12px; } .is-small .af-step-now { align-items: center; gap: 10px; } .is-small .af-step-n { width: 34px; height: 34px; font-size: 18px; } .is-small .af-step-now h2 { font-size: 17px; }
 .is-small .af-steps ol { margin-top: 9px; } .is-small .af-steps li span { display: none; } .is-small .af-steps li i { width: 18px; height: 18px; } .is-small .af-steps li + li::before { top: 8px; right: calc(50% + 11px); left: calc(-50% + 11px); } .is-small .af-steps li.is-now i { border-width: 5px; }
-.is-small .af-corner { right: 10px; top: max(10px, env(safe-area-inset-top)); } .is-small .af-compass { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 158px); width: min(300px, 78vw); }
+.is-small .af-corner { right: 10px; top: max(10px, env(safe-area-inset-top)); } .is-small .af-compass { top: auto; bottom: calc(max(26px, env(safe-area-inset-bottom)) + 172px); width: min(300px, 78vw); }
 .is-small .af-pad { right: 10px; bottom: max(16px, env(safe-area-inset-bottom)); padding: 6px 14px 6px 8px; gap: 8px; } .is-small .af-pad svg { width: 66px; height: 66px; } .is-small .af-pad .af-num { font-size: 20px; } .is-small .af-pad span:last-child { font-size: 13.5px; }
 .is-small.is-aiming .af-compass { display: none; } .is-small .af-aim { left: 0; right: 0; top: auto; bottom: 0; width: auto; border-radius: 20px 20px 0 0; padding: 12px 16px max(16px, env(safe-area-inset-bottom)); } .is-small .af-aim .ak-card-head { display: none; }
 .is-small .af-aim-body { grid-template-columns: 156px 1fr; align-items: center; gap: 12px; } .is-small .af-dial { width: 164px; height: 164px; margin: -4px -4px; } .is-small .af-aim-big { text-align: left; font-size: 16px; } .is-small .af-lands { padding: 8px 10px !important; font-size: 14.5px; } .is-small .af-lands svg { width: 30px; height: 30px; flex: none; }
@@ -42,5 +42,5 @@
 /* phone held sideways */
 @media (max-height: 500px) and (min-width: 721px) {
   .af-aim { width: 480px; display: grid; grid-template-columns: 180px minmax(0, 1fr); column-gap: 10px; align-content: start; padding: 14px 16px; } .af-aim .ak-card-head, .af-aim .ak-hint { display: none; } .af-aim-body { display: contents; }
-  .af-dial { width: 180px; height: 180px; margin: 0; grid-row: 1 / 6; align-self: center; } .af-aim-big { text-align: left; font-size: 16px; min-height: 0; } .af-aim-quick { margin: 8px 0; } .af-aim-quick > * { padding: 0 8px; font-size: 13.5px; } .af-aim-quick svg { display: none; } .is-aiming .af-compass { display: none; }
+  .af-dial { width: 180px; height: 180px; margin: 0; grid-row: 1 / 6; align-self: center; } .af-aim-big { text-align: left; font-size: 16px; min-height: 0; } .af-aim-quick { margin: 8px 0; } .af-aim-quick > * { padding: 0 6px; font-size: 13px; gap: 5px; } .af-aim-quick .ak-btn svg, .af-aim-quick .ak-btn i { display: none; } .is-aiming .af-compass { display: none; }
 }

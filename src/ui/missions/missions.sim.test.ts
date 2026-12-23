@@ -20,7 +20,7 @@ function fly(mission: string, design: RocketDesign, tilt = 0, site?: SiteId): Fl
 const stars = (...a: Parameters<typeof fly>): number => evaluateMission(a[0], fly(...a))!.stars;
 const sleek = (d: RocketDesign): void => {
   d.nose.shape = 'haack'; d.nose.param = 0; d.nose.length = 0.5; const s = d.stages[0]!;
-  s.boatTail = { length: 0.1, aftDiameter: s.body.diameter * 0.72 }; s.fins!.section = 'airfoil'; s.fins!.thickness = 0.003; s.fins!.span *= 0.8;
+  s.boatTail = { length: 0.1, aftDiameter: s.body.diameter * 0.72 }; s.fins!.section = 'airfoil'; s.fins!.thickness = 0.003; s.fins!.span *= 0.8; s.body.material = 'carbon';
 };
 
 describe('missions against the real simulator', () => {
@@ -30,7 +30,7 @@ describe('missions against the real simulator', () => {
     expect(stars('moon-hop', build('marmalade'))).toBe(1);
   });
   it.each<[string, RocketDesign, number?, SiteId?]>([
-    ['half-kilometre', build('marmalade', (d) => { d.stages[0]!.motor.grainLength *= 0.35; })],
+    ['half-kilometre', build('marmalade', (d) => { d.stages[0]!.motor.grainLength *= 0.57; })],
     ['push-harder', build('tangerine')],
     ['egg-run', build('eggs', (d) => { d.stages[0]!.motor.throat *= 1.36; })],
     ['straight-and-steady', build('needle')],

@@ -52,7 +52,7 @@ export const LOOKS: Record<SiteId, SiteLook> = {
   },
   alpine: {
     radius: SITES.alpine.radius, elevation: 2900, air: earthAir(0.75), ground: [0.2, 0.25, 0.14],
-    clouds: { base: 230, top: 820, cover: 0.9, density: 0.04, sheet: 1, cirrus: 0.45, cirrusAlt: 7000, tile: 6400 },
+    clouds: { base: 200, top: 1150, cover: 0.9, density: 0.04, sheet: 1, cirrus: 0.45, cirrusAlt: 7000, tile: 6400 },
     map: { gain: [2.0, 2.0, 1.75], saturation: 1.0, deep: [0.008, 0.04, 0.08] },
     sunTilt: 0.62, ambient: [0.45, 0.8, 1.5], ev: 0, night: [0.003, 0.0065, 0.016], skyGain: 1.7, skySat: 1.14, ocean: false, seaLevel: 0,
     saturation: 1.1, warmth: 0.01, duskEv: 1.4, nightEv: 0.75,
@@ -66,7 +66,7 @@ export const LOOKS: Record<SiteId, SiteLook> = {
   mars: {
     radius: SITES.mars.radius, elevation: 0, ground: [0.42, 0.19, 0.09],
     air: {
-      betaR: [0.0199e-3, 0.01357e-3, 0.00575e-3], HR: 11, betaMs: [44e-3, 30e-3, 19.5e-3], betaMe: [46e-3, 42e-3, 38e-3],
+      betaR: [0.0199e-3, 0.01357e-3, 0.00575e-3], HR: 11, betaMs: [44e-3, 28e-3, 19e-3], betaMe: [46e-3, 42e-3, 38e-3],
       HM: 11, g: [0.62, 0.66, 0.90], ozone: [0, 0, 0], top: 90,
     },
     clouds: null, map: { gain: [2.6, 1.75, 1.15], saturation: 1.15, deep: [0, 0, 0] },

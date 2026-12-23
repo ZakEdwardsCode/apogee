@@ -87,6 +87,8 @@ export class Vfx implements IVfx {
     const cam = ctx.camera, h = this.viewHeight || (typeof innerHeight === 'number' ? innerHeight : 720), w = this.viewWidth || h * cam.aspect; this.time += simDt; cam.updateMatrixWorld();
     if (ctx.quality !== this.quality || this.puffs.size !== BUDGET[ctx.quality]) { this.quality = ctx.quality; this.puffs.setBudget(BUDGET[ctx.quality]); }
     const L = this.light; if (this.env) { L.sunDir.copy(this.env.sunDirection); L.sun.copy(this.env.sunLight.color).multiplyScalar(this.env.sunLight.intensity / Math.PI); }
+    // particles already in the air move first; the ones born this frame are placed where they would be by its end
+    const wind = snap.wind; this.puffs.step(simDt, wind, snap.g || 9.8, this.ground, this.y0); this.sparks.step(simDt, wind, snap.g || 9.8, this.ground); this.grit.step(simDt, wind, snap.g || 9.8, this.ground);
     if (this.design && this.layout) { this.thrust(snap, ctx, simDt, h); this.vapour(snap); this.syncBodies(snap, simDt); this.syncChutes(snap, simDt); this.tracePath(snap); }
     this.stepShards(simDt, snap); this.stepSmoulder(simDt, snap);
     // light of explosions
@@ -94,8 +96,7 @@ export class Vfx implements IVfx {
     this.flashK *= Math.exp(-simDt / 0.055); this.flash.visible = this.flashK > 0.01; (this.flash.material as THREE.ShaderMaterial).uniforms.uK.value = this.flashK;
     this.ringT += simDt; const rk = this.ringT / 0.45; this.ring.visible = rk < 1; if (rk < 1) { this.ring.scale.setScalar(this.ringR * (0.5 + 9 * Math.pow(rk, 0.7))); (this.ring.material as THREE.ShaderMaterial).uniforms.uK.value = (1 - rk) * (1 - rk) * 0.55 * Math.min(1, snap.airDensity * 2); }
     for (const s of this.scorches) { s.k += (s.goal - s.k) * Math.min(1, simDt * 3); (s.m.material as THREE.ShaderMaterial).uniforms.k.value = s.k; }
-    const wind = snap.wind; this.puffs.step(simDt, wind, snap.g || 9.8, this.ground, this.y0); this.sparks.step(simDt, wind, snap.g || 9.8, this.ground); this.grit.step(simDt, wind, snap.g || 9.8, this.ground);
-    this.puffs.write(cam, L, h); const sh = THREE.MathUtils.clamp(simDt, 0.004, 0.03); this.sparks.write(cam, L, sh, h); this.grit.write(cam, L, sh * 0.7, h);
+    this.puffs.write(cam, L, h); const sh = THREE.MathUtils.clamp(simDt, 0.004, 0.03); this.sparks.write(cam, L, sh, h, simDt); this.grit.write(cam, L, sh * 0.7, h, simDt);
     this.farTrail(simDt, wind, cam, w, h);
     if (this.pathOn) this.path.commit(w, h); this.path.mesh.visible = this.pathOn && this.path.n > 1;
     if (this.forcesOn) this.arrows.update(snap, snap.bodies[0]?.length ?? 1, cam, ctx.dt, ctx.time); else this.arrows.group.visible = false;
@@ -129,7 +130,7 @@ export class Vfx implements IVfx {
   private spark(p: THREE.Vector3, d: THREE.Vector3, v: number, spread: number, eq: number, life: number) {
     const k = v * (0.4 + R01() * 0.9); this.sparks.emit(p.x + rnd(eq), p.y, p.z + rnd(eq), d.x * k + rnd(spread), d.y * k + rnd(spread), d.z * k + rnd(spread), life * (0.4 + R01()), Math.max(0.0012, eq * 0.05) * (0.6 + R01()), 14, 7.5, 2.6, 0.8);
   }
-  private reset() { const t = this.puffs.t; t.vx = t.vy = t.vz = 0; t.heat = 0; t.cool = 0.3; t.gap = 0; t.ax = t.az = 0; t.ay = 1; t.drag = 1.5; t.buoy = 0; t.mode = 0; t.grow = 0.1; t.tau = 0.6; t.r = t.g = t.b = 0.9; }
+  private reset() { const t = this.puffs.t; t.vx = t.vy = t.vz = 0; t.heat = 0; t.cool = 0.3; t.age = 0; t.gap = 0; t.ax = t.az = 0; t.ay = 1; t.drag = 1.5; t.buoy = 0; t.mode = 0; t.grow = 0.1; t.tau = 0.6; t.r = t.g = t.b = 0.9; }
 
   private trail(s: SimSnapshot, c: THREE.Vector3, b: BodyState, thr: number, smoke: number, eq: number, air: number, dt: number) {
     const f = this.plume.length * 0.55, dn = this.dir, gy = this.ground(c.x, c.z), start = Math.min(f, Math.max(0, c.y - gy) * 0.7);
@@ -149,7 +150,9 @@ export class Vfx implements IVfx {
       const jet = 9 + 20 * thr; t.vx = b.vel[0] * 0.12 + dn.x * jet + rnd(0.5 + s1); t.vy = b.vel[1] * 0.12 + dn.y * jet + rnd(0.5); t.vz = b.vel[2] * 0.12 + dn.z * jet + rnd(0.5 + s1);
       t.s0 = s0 * (0.8 + R01() * 0.4); t.s1 = s1 * (0.7 + R01() * 0.6); t.tau = 0.55; t.grow = s1 * 0.30; t.drag = 3.2; t.buoy = 0.25;
       t.gap = Math.max(sp * 1.6, s0 * 2.2); t.ax = dx * inv; t.ay = inv ? dy * inv : 1; t.az = dz * inv; if (!inv) t.gap = 0;
-      t.life = (this.launch!.site === 'mars' ? 12 : 34 + R01() * 34) * (0.4 + 0.6 * amount); t.alpha = 0.72 * amount; const g = 0.86 + R01() * 0.08; t.r = g; t.g = g * 0.985; t.b = g * 0.965; t.heat = smoke > 0.2 ? 0.34 * thr : 0; t.cool = 0.05; this.puffs.emit();
+      t.life = (this.launch!.site === 'mars' ? 12 : 34 + R01() * 34) * (0.4 + 0.6 * amount); t.alpha = 0.72 * amount; const g = 0.86 + R01() * 0.08; t.r = g; t.g = g * 0.985; t.b = g * 0.965; t.heat = smoke > 0.2 ? 0.34 * thr : 0; t.cool = 0.05;
+      const a = (1 - u) * dt, q = (1 - Math.exp(-t.drag * a)) / t.drag, W = s.wind; t.age = a; t.x += (t.vx - W[0]) * q + W[0] * a; t.y += t.vy * q; t.z += (t.vz - W[2]) * q + W[2] * a; const e = Math.exp(-t.drag * a); t.vx = W[0] + (t.vx - W[0]) * e; t.vy *= e; t.vz = W[2] + (t.vz - W[2]) * e;
+      const g0 = this.ground(t.x, t.z) + t.s0 * 0.5; if (t.y < g0) t.y = g0; this.puffs.emit();
     }
     // coarse nodes for the kilometre-scale ribbon
     this.farAcc += dist; const step = Math.max(2, this.burnPath / 450); if (this.farAcc > step || !this.far.n) {
@@ -197,7 +200,7 @@ export class Vfx implements IVfx {
       vertexShader: 'varying vec3 p; varying vec3 n; varying vec3 v; void main(){ p = position; n = normalMatrix * normal; vec4 m = modelViewMatrix * vec4(position,1.); v = -m.xyz; gl_Position = projectionMatrix * m; }',
       fragmentShader: `varying vec3 p, n, v; uniform float uK, uT; uniform vec3 uC, uSunV; float h(vec2 q){ return fract(sin(dot(q, vec2(12.99,78.23))) * 43758.5); } float ns(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
         void main(){ float u = -p.y / 4.6, a = atan(p.z, p.x); vec2 q = vec2(abs(a) * 5., u * 3. - uT * 9.); float k = ns(q) * .55 + ns(q * 2.7) * .3 + ns(q * 6.) * .15; vec3 N = normalize(n); float f = 1. - abs(dot(N, normalize(v)));
-          float al = smoothstep(0., .10, u) * pow(1. - u, 1.3) * mix(.38, 1., f * f) * smoothstep(.12, .75, k + (1. - u) * .35) * uK; float l = .72 + .28 * abs(dot(N, uSunV)); gl_FragColor = vec4(uC * l, al * .85);
+          float al = smoothstep(0., .10, u) * pow(1. - u, 1.3) * mix(.6, 1., f * f) * smoothstep(.12, .75, k + (1. - u) * .35) * uK; float l = .72 + .28 * abs(dot(N, uSunV)); gl_FragColor = vec4(uC * l, min(.92, al * 1.7));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` })); m.renderOrder = 21; m.visible = false; m.frustumCulled = false; return m;
@@ -205,7 +208,7 @@ export class Vfx implements IVfx {
   private vapour(s: SimSnapshot) {
     const b = s.bodies[0], hum = this.soil.humid * Math.min(1, s.airDensity / 0.5), k = hum * Math.exp(-(((s.mach - 1.0) / 0.055) ** 2)); this.cone.visible = !!b && b.alive && k > 0.02 && s.phase !== 'descent'; if (!this.cone.visible) return;
     const L = this.layout!, top = L.stages[b.stages[b.stages.length - 1] ?? 0], U = (this.cone.material as THREE.ShaderMaterial).uniforms; Qt.fromArray(b.quat); const base = L.stages[b.stages[0] ?? 0].y0;
-    this.cone.position.set(0, L.noseY0 - base - top.radius * 0.4 - (1.03 - Math.min(1.08, s.mach)) * -top.radius * 14, 0).applyQuaternion(Qt); this.cone.position.x += b.origin[0]; this.cone.position.y += b.origin[1]; this.cone.position.z += b.origin[2]; this.cone.quaternion.copy(Qt); this.cone.scale.setScalar(top.radius * 1.0);
+    this.cone.position.set(0, L.noseY0 - base - top.radius * 0.4 - (1.03 - Math.min(1.08, s.mach)) * -top.radius * 14, 0).applyQuaternion(Qt); this.cone.position.x += b.origin[0]; this.cone.position.y += b.origin[1]; this.cone.position.z += b.origin[2]; this.cone.quaternion.copy(Qt); this.cone.scale.setScalar(top.radius * 1.25);
     U.uK.value = k; U.uT.value = this.time; (U.uC.value as THREE.Color).copy(this.light.sun).multiplyScalar(0.62).add(this.light.sky).multiplyScalar(0.9); (U.uSunV.value as THREE.Vector3).copy(this.light.sunDir);
   }
 

@@ -39,13 +39,16 @@ export class Sparks {
       if (d[k + 4] < 0) { const y = ground(d[k], d[k + 2]); if (d[k + 1] < y) { d[k + 1] = y + 0.002; if (d[k + 4] < -1.2) { d[k + 4] *= -0.28; d[k + 3] *= 0.5; d[k + 5] *= 0.5; } else d[k + 3] = d[k + 4] = d[k + 5] = 0; } }
     }
   }
-  write(cam: THREE.PerspectiveCamera, L: Lighting, shutter: number, h: number) {
+  private cx = 0; private cy = 0; private cz = 0; private cv = [0, 0, 0];
+  /** dt = simulated seconds since the last call: streaks are drawn relative to a moving camera */
+  write(cam: THREE.PerspectiveCamera, L: Lighting, shutter: number, h: number, dt: number) {
+    const m = cam.matrixWorld.elements; let [vx, vy, vz] = this.cv; if (dt > 0) { vx = (m[12] - this.cx) / dt; vy = (m[13] - this.cy) / dt; vz = (m[14] - this.cz) / dt; if (vx * vx + vy * vy + vz * vz > 9e6) vx = vy = vz = 0; this.cv[0] = vx; this.cv[1] = vy; this.cv[2] = vz; } this.cx = m[12]; this.cy = m[13]; this.cz = m[14];
     const c = cam.matrixWorld.elements, d = this.d, [a0, a1, a2] = this.A.map((a) => a.array as Float32Array); let n = 0; const cap = this.glow ? 1e9 : (5 * 2 * Math.tan((cam.fov * Math.PI) / 360)) / h;   // grains never look like bricks up close
     const lr = L.sun.r * 0.55 + L.sky.r * 0.6, lg = L.sun.g * 0.55 + L.sky.g * 0.6, lb = L.sun.b * 0.55 + L.sky.b * 0.6;
     for (let i = 0; i < this.hi; i++) {
       const k = i * F, u = d[k + 6] / d[k + 7]; if (u >= 1) continue; const o = n++ * 4;
       a0[o] = d[k] - c[12]; a0[o + 1] = d[k + 1] - c[13]; a0[o + 2] = d[k + 2] - c[14]; a0[o + 3] = this.glow ? d[k + 8] * (1 - u * 0.6) : Math.min(d[k + 8], cap * Math.sqrt(a0[o] * a0[o] + a0[o + 1] * a0[o + 1] + a0[o + 2] * a0[o + 2]));
-      a1[o] = d[k + 3] * shutter; a1[o + 1] = d[k + 4] * shutter; a1[o + 2] = d[k + 5] * shutter;
+      a1[o] = (d[k + 3] - vx) * shutter; a1[o + 1] = (d[k + 4] - vy) * shutter; a1[o + 2] = (d[k + 5] - vz) * shutter;
       const f = this.glow ? Math.pow(1 - u, 1.4) : 1; a2[o] = d[k + 9] * (this.glow ? f : lr); a2[o + 1] = d[k + 10] * (this.glow ? f * f : lg); a2[o + 2] = d[k + 11] * (this.glow ? f * f * f : lb); a2[o + 3] = Math.min(1, (1 - u) * 4);
     }
     this.geo.instanceCount = n; this.mesh.visible = n > 0; this.mesh.position.set(c[12], c[13], c[14]); this.mat.uniforms.uRes.value = h;

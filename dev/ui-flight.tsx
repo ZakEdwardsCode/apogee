@@ -15,7 +15,7 @@ import { FLIGHTS, mockAnalysis, mockSnap } from './ui-flight-mock';
 import { analyseDesign, createFlight } from '@/sim';
 import { STARTER_DESIGNS } from '@/sim/starters';
 import { makeDefaultDesign } from '@/core/defaults';
-import { makeLaunch } from '@/core/store';
+import { makeLaunch, useGame } from '@/core/store';
 import type { FlightRecord, SiteId } from '@/core/types';
 const q = new URLSearchParams(location.search), screen = q.get('s') ?? 'flight', which = (q.get('f') ?? 'first') as keyof typeof FLIGHTS, T = +(q.get('t') ?? 5);
 document.getElementById('bg')!.className = q.get('bg') ?? 'sky';
@@ -60,3 +60,4 @@ function App() {
     <MissionToast /><ToastHost /><EquationHost /></>;
 }
 createRoot(document.getElementById('root')!).render(<StrictMode><App /></StrictMode>);
+Object.assign(window, { __dev: { game: useGame, on, replay: useReplay, db } });

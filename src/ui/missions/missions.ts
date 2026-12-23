@@ -111,10 +111,10 @@ export const MISSIONS: Mission[] = [
   {
     id: 'slippery', title: 'Slippery customer', chapter: 'Speed and shape', site: 'coast',
     brief: 'The air at Pelican Key is thick as soup. Shape a rocket that hardly notices.',
-    teaches: 'drag', hint: 'Drag grows with speed squared and with the area you push through the air. Look at the nose, the tail and the fin edges.', constraints: [at('coast'), { text: 'No more than 750 g of propellant', ok: (d) => propellantMass(d) <= 0.7504 }],
-    stars: [apogee(2300), {
-      text: 'Lose under 12% of your speed budget to drag', test: (f) => { const k = f.summary.dragLoss / Math.max(1, f.summary.idealDeltaV); return { met: k < 0.12, actual: `${(k * 100).toFixed(1)}% lost` }; },
-    }, apogee(2500)],
+    teaches: 'drag', hint: 'Drag grows with speed squared and with the area you push through the air. Look at the nose, the tail and the fin edges.', constraints: [at('coast'), { text: 'No more than 400 g of propellant', ok: (d) => propellantMass(d) <= 0.40004 }],
+    stars: [apogee(1400), {
+      text: 'Lose under 10% of your speed budget to drag', test: (f) => { const k = f.summary.dragLoss / Math.max(1, f.summary.idealDeltaV); return { met: k < 0.1, actual: `${(k * 100).toFixed(1)}% lost` }; },
+    }, apogee(1500)],
   },
   {
     id: 'sound-barrier', title: 'The sound barrier', chapter: 'Speed and shape',

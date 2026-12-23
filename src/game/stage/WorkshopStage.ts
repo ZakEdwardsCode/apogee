@@ -1,9 +1,10 @@
 /** The bench: orbit the rocket, pick its parts, and keep it in the clear space between the panels. */
 import * as THREE from 'three';
-import type { FrameCtx, IWorkshop } from '@/core/contracts';
+import type { FrameCtx } from '@/core/contracts';
 import { get, set, useGame } from '@/core/store';
 import type { PartRef } from '@/core/types';
 import type { Engine } from '@/render';
+import type { CameraRig, Workshop } from '@/workshop';
 import { RocketModel } from '@/rocket/model';
 import { aimOff } from '../camera/offset';
 import { CameraOperator, Shot } from '../camera/Shot';
@@ -17,7 +18,7 @@ export class WorkshopStage {
   private az = 0.6; private pol = 1.25; private dist = 3; private gAz = 0.6; private gPol = 1.25; private gDist = 3; private target = new THREE.Vector3(); private gTarget = new THREE.Vector3(); private part: PartRef | null = null; private userZoom = 1; private title = false; private look = { x: 0, y: 0 }; private idle = 0;
   private ray = new THREE.Raycaster(); private ndc = new THREE.Vector2(); private pointer = { x: 0, y: 0, on: false, moved: false }; private box = { x: 0, y: 0, w: 1, h: 1 }; private boxT = 0; private poseKey = ''; private ready = false; private tmp = new THREE.Vector3(); private dirty = true; private hoverT = 0;
 
-  constructor(private set3: IWorkshop, private engine: Engine, private input: Input, private op: CameraOperator) {
+  constructor(private set3: Workshop, private engine: Engine, private input: Input, private op: CameraOperator) {
     this.set3.mount.add(this.model.group);
     this.unsubs.push(useGame.subscribe((s) => s.design, () => { this.dirty = true; }), useGame.subscribe((s) => s.analysis, () => { this.dirty = true; }), useGame.subscribe((s) => s.view, () => this.view()), useGame.subscribe((s) => s.hovered, () => this.light()), useGame.subscribe((s) => s.selected, () => this.light()));
     const el = engine.renderer.domElement; const mv = (e: PointerEvent): void => { this.pointer.x = e.clientX; this.pointer.y = e.clientY; this.pointer.on = e.pointerType !== 'touch'; this.pointer.moved = true; }; const out = (): void => { this.pointer.on = false; if (get().hovered && this.active) set({ hovered: null }); };
@@ -29,9 +30,9 @@ export class WorkshopStage {
   /** pose and camera goals for the rocket as it is now */
   private frame(hard: boolean): void {
     const v = get().view, pose = this.title ? 'vertical' : v.pose, len = v.explode && !this.title ? this.model.explodedLength : this.model.length, key = pose + (this.title ? 't' : ''); this.set3.setPose(pose, len, this.model.maxRadius);
-    const rig = this.set3.cameraRig(); this.rig = rig; if (key !== this.poseKey || hard) { this.poseKey = key; this.gAz = rig.azimuth; this.gPol = this.title ? 1.5 : rig.polar; this.part = null; this.userZoom = 1; }
+    const rig = Object.assign(this.rig, this.set3.cameraRig(34, this.engine.camera.aspect)); if (key !== this.poseKey || hard) { this.poseKey = key; this.gAz = rig.azimuth; this.gPol = this.title ? 1.5 : rig.polar; this.part = null; this.userZoom = 1; }
   }
-  private rig: ReturnType<IWorkshop['cameraRig']> = { target: new THREE.Vector3(0, 1, 0), min: 1, max: 6, azimuth: 0.6, polar: 1.3 };
+  private rig: CameraRig = { target: new THREE.Vector3(0, 1, 0), min: 1, max: 6, azimuth: 0.6, polar: 1.3, distance: 3, minPolar: 0.35, maxPolar: 1.54 };
   enter(title: boolean): void { const was = this.active; this.active = true; this.title = title; this.engine.scene.add(this.set3.group); this.engine.nearOverride = null; this.input.wantLock = false; this.input.releaseLock(); this.input.onTap = (x, y) => this.tap(x, y); this.view(); this.light(); this.frame(!was || title); this.measure(); if (!was) { this.ready = false; this.op.cut(); } }
   leave(): void { this.active = false; this.set3.group.removeFromParent(); this.input.onTap = null; if (get().hovered) set({ hovered: null }); }
   framePart(p: PartRef | null): void { this.part = p; this.userZoom = 1; if (p?.kind === 'motor' || p?.kind === 'boatTail') this.gPol = clamp(this.gPol, 1.2, 1.5); }
@@ -48,7 +49,7 @@ export class WorkshopStage {
   update(ctx: FrameCtx): void {
     const dt = ctx.dt, m = this.model, calm = get().settings.reducedMotion, cam = this.engine.camera, asp = cam.aspect, fov = 34; if (this.dirty) this.build(); if (m.update(dt)) this.dirtyPose = 0.4; if (this.dirtyPose > 0) this.dirtyPose -= dt;
     this.boxT -= dt; if (this.boxT <= 0) { this.boxT = 0.25; this.measure(); }
-    this.input.look(this.look); const z = this.input.zoom(); this.idle = this.look.x || this.look.y || z ? 0 : this.idle + dt; this.gAz -= this.look.x * 1.5; this.gPol = clamp(this.gPol - this.look.y * 1.3, 0.35, 1.72); this.userZoom = clamp(this.userZoom * Math.exp(z * 0.13), 0.35, 2.2); if (this.title && !calm) this.gAz += dt * 0.12;
+    this.input.look(this.look); const z = this.input.zoom(); this.idle = this.look.x || this.look.y || z ? 0 : this.idle + dt; this.gAz -= this.look.x * 1.5; this.gPol = clamp(this.gPol - this.look.y * 1.3, this.rig.minPolar, this.rig.maxPolar); this.userZoom = clamp(this.userZoom * Math.exp(z * 0.13), 0.35, 2.2); if (this.title && !calm) this.gAz += dt * 0.12;
     // whole rocket, or one part of it, filling the clear space
     const rig = this.rig, v = get().view, up = this.title || v.pose === 'vertical', len = v.explode && !this.title ? m.explodedLength : m.length, tv = Math.tan(THREE.MathUtils.degToRad(fov) / 2), wide = tv * asp; let D: number; m.group.updateWorldMatrix(true, false);
     const across = up ? m.maxRadius * 2.4 : Math.max(m.maxRadius * 2.4, len * Math.abs(Math.cos(this.gAz - rig.azimuth)) * 1.08), tall = up ? len * 1.12 : m.maxRadius * 3; D = Math.max(across / (2 * wide * this.box.w), tall / (2 * tv * this.box.h)) * (this.title ? 1.05 : 1.12) + (up ? 0 : len * 0.12);

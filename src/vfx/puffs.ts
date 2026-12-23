@@ -19,7 +19,7 @@ export class PuffTemplate {
   s0 = 0.1; s1 = 1; tau = 0.6; grow = 0.1;
   life = 5; alpha = 1; r = 1; g = 1; b = 1;
   /** 0..1.5 incandescence and seconds to cool by e */
-  heat = 0; cool = 0.3;
+  heat = 0; cool = 0.3; age = 0;
   /** elongation axis (unit) and half-length kept covered along it */
   ax = 0; ay = 1; az = 0; gap = 0;
   drag = 1.5; buoy = 0;
@@ -109,7 +109,7 @@ export class Puffs {
   }
   emit() {
     const t = this.t, i = this.head, d = this.d, k = i * F; this.head = (i + 1) % this.budget; this.hi = Math.max(this.hi, i + 1);
-    d[k] = t.x; d[k + 1] = t.y; d[k + 2] = t.z; d[k + 3] = t.vx; d[k + 4] = t.vy; d[k + 5] = t.vz; d[k + S0] = t.s0; d[k + S1] = t.s1; d[k + TAU] = t.tau; d[k + GROW] = t.grow; d[k + AGE] = 0; d[k + LIFE] = t.life;
+    d[k] = t.x; d[k + 1] = t.y; d[k + 2] = t.z; d[k + 3] = t.vx; d[k + 4] = t.vy; d[k + 5] = t.vz; d[k + S0] = t.s0; d[k + S1] = t.s1; d[k + TAU] = t.tau; d[k + GROW] = t.grow; d[k + AGE] = t.age; d[k + LIFE] = t.life;
     d[k + AL] = t.alpha; d[k + R] = t.r; d[k + G] = t.g; d[k + B] = t.b; d[k + HEAT] = t.heat; d[k + COOL] = t.cool; d[k + AX] = t.ax; d[k + AY] = t.ay; d[k + AZ] = t.az; d[k + GAP] = t.gap; d[k + DRAG] = t.drag; d[k + BUOY] = t.buoy; d[k + MODE] = t.mode; d[k + SEED] = Math.random();
     this.gy[i] = NaN;
   }

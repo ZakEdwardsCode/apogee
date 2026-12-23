@@ -111,6 +111,11 @@ export class Engine implements IEngine {
       this.composer.addPass(this.dofPass, this.ao ? 2 : 1);
     }
     this.dofPass!.enabled = true;
+    this.aimFocus();
+  }
+  /** the blur works in depth-buffer units, so it must be re-aimed whenever near/far move */
+  private aimFocus(): void {
+    const o = this.focus; if (!o || !this.dof || !this.dofPass?.enabled) return;
     const m = this.dof.cocMaterial;
     m.worldFocusDistance = o.distance; m.worldFocusRange = Math.max(0.5, o.distance * (1.6 - o.strength));
     this.dof.bokehScale = 1 + 4 * o.strength;
@@ -147,6 +152,7 @@ export class Engine implements IEngine {
     cam.near = this.nearOverride ?? (outdoor ? THREE.MathUtils.clamp(0.08 + Math.max(0, alt - 30) * 0.0006, 0.08, 1.2) : 0.05);
     cam.far = outdoor ? FAR : 400;
     cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    this.aimFocus();
     let ev = this.ev;
     const f = this.finish;
     if (outdoor) {

@@ -41,7 +41,7 @@ describe('scoring', () => {
     expect(stars('quiet-climb', fly({ apogee: 1600, maxMach: 0.7, outcome: 'landed' }))).toBe(3);
     expect(stars('quiet-climb', fly({ apogee: 1600, maxMach: 1.01, outcome: 'landed' }))).toBe(0);
   });
-  it('drag share', () => { expect(stars('slippery', fly({ apogee: 2400, idealDeltaV: 400, dragLoss: 40 }))).toBe(2); });
+  it('drag share', () => { expect(stars('slippery', fly({ apogee: 1450, idealDeltaV: 400, dragLoss: 36 }))).toBe(2); });
   it('same rocket, two places', () => {
     const alp = { ...base.launch, site: 'alpine' as const };
     const repainted = structuredClone(base.design); repainted.name = 'x'; repainted.nose.colour = '#000000'; repainted.stages[0]!.body.finish.base = '#111111';
@@ -61,7 +61,7 @@ describe('scoring', () => {
     expect(stars('never-come-back', fly({ outcome: 'escaped', maxSpeed: 2700 }, { launch: { ...base.launch, site: 'moon' } }))).toBe(3);
   });
   it('measures', () => {
-    expect(propellantMass(makeDefaultDesign())).toBeCloseTo(0.74, 2);
+    const d = makeDefaultDesign(); Object.assign(d.stages[0]!.motor, { propellant: 'apcp', grain: 'bates', grainCount: 4, diameter: 0.046, coreDiameter: 0.017, grainLength: 0.075 }); expect(propellantMass(d)).toBeCloseTo(0.74, 2);
     expect(worstWobble(base)).toBeGreaterThan(1); expect(worstWobble(base)).toBeLessThan(10);
   });
 });

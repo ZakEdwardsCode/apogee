@@ -1,0 +1,5 @@
+// lists every Poly Haven asset used by the bake scripts, with authors
+const fs=require('fs');const C='/home/user/apogee/.asset-cache/workshop/';const src=['lib','room','layout','exterior'].map(f=>fs.readFileSync(__dirname+`/${f}.py`,'utf8')).join('\n');
+const all={};for(const t of ['models','textures','hdris'])for(const [k,v] of Object.entries(JSON.parse(fs.readFileSync(C+t+'.json'))))all[k]={...v,kind:t};
+const ids=[...new Set([...src.matchAll(/['"/]([A-Za-z][\w]+)['"/]/g)].map(m=>m[1]).filter(i=>all[i]&&fs.existsSync(C+'dl/'+i)))].sort();
+fs.writeFileSync('/home/user/apogee/public/assets/workshop/CREDITS.json',JSON.stringify({note:'All third-party assets are CC0 from Poly Haven. Everything else (building, benches, rockets, parachutes, posters, exterior) was modelled for APOGEE. Light was path traced with Blender Cycles.',assets:ids.map(i=>({id:i,name:all[i].name,type:all[i].kind,authors:Object.keys(all[i].authors||{}),licence:'CC0',url:'https://polyhaven.com/a/'+i}))},null,1));console.log(ids.length,ids.join(' '));

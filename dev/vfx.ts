@@ -27,7 +27,7 @@ interface Shot { design?: string; site?: SiteId; bg: 'near' | 'far' | 'moon' | '
 const look = (p: number[], t: number[], fov = 40) => { cam.fov = fov; cam.position.fromArray(p); cam.up.set(0, 1, 0); cam.lookAt(t[0], t[1], t[2]); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); };
 const follow = (dx: number, dy: number, dz: number, fov = 40, ty = 0.5): CamF => (s) => { const b = s.bodies[0], o = b.origin; look([o[0] + dx, o[1] + dy, o[2] + dz], [o[0], o[1] + b.length * ty, o[2]], fov); };
 const force = (type: 'motorBurst' | 'breakup') => (s: SimSnapshot, _e: FlightEvent[], t: number) => { if (!boomed && t >= 1.6) { boomed = true; s.bodies[0].vel = [2, 6, 0]; vfx.onEvent({ type, t, altitude: 0, speed: 0, bodyId: 0, text: '' }, s); dead = { o: [...s.bodies[0].origin], t }; } if (boomed) { s.bodies[0].alive = false; s.thrust = 0; s.throttle = 0; } };
-let boomed = false, dead: { o: number[]; t: number } | null = null; const boomCam = (d: number): CamF => () => { const o = (dead as unknown as { o: number[] }).o; look([o[0] + d * 0.7, Math.max(1, o[1] - d * 0.25), o[2] + d * 0.75], [o[0], o[1] + d * 0.05, o[2]], 40); };
+let boomed = false, dead: { o: number[]; t: number } | null = null; const boomCam = (d: number): CamF => (s) => { const o = (dead as unknown as { o: number[] } | null)?.o ?? s.bodies[0].origin; look([o[0] + d * 0.7, Math.max(1, o[1] - d * 0.25), o[2] + d * 0.75], [o[0], o[1] + d * 0.05, o[2]], 40); };
 const boom = (a: number): Shot => ({ design: 'carbon', bg: 'far', until: (_s, t) => !!dead && t >= dead.t + a - 1e-6, dt: a < 0.2 ? 1 / 120 : 1 / 60, hack: force('motorBurst'), cam: boomCam(16) });
 const shots: Record<string, Shot> = {
   ignition: { bg: 'near', until: (s) => s.t >= 0.2, cam: () => look([2.2, 0.9, 2.6], [0, 0.75, 0], 40) },
@@ -43,7 +43,7 @@ const shots: Record<string, Shot> = {
   vacuum: { design: 'marmalade', bg: 'moon', site: 'moon', until: (s) => s.t > 1.2, cam: follow(2.2, 0.4, 2.6, 45, -0.2) },
   moonPad: { design: 'carbon', bg: 'moon', site: 'moon', until: (s) => s.t > 0.45, cam: () => look([5, 1.6, 6], [0, 1.2, 0], 50) },
   marsPad: { design: 'carbon', bg: 'mars', site: 'mars', until: (s) => s.t > 0.5, cam: () => look([5, 1.6, 6], [0, 1.4, 0], 50) },
-  mach: { design: 'carbon', site: 'coast', bg: 'far', until: (s) => s.t > 0.7, tweak: (s) => { s.mach = 1.0; }, cam: follow(3, 0.2, 3.2, 40, 0.5) },
+  mach: { design: 'carbon', site: 'coast', bg: 'far', until: (s) => s.t > 1.8, tweak: (s) => { s.mach = 1.0; }, cam: follow(3, 0.2, 3.2, 40, 0.5) },
   boom01: boom(0.1), boom05: boom(0.5), boom2: boom(2),
   impact: { design: 'marmalade', bg: 'near', until: (_s, t) => t >= 2.4, hack: (s, _e, t) => { const b = s.bodies[0]; b.origin = [0, 0, 0]; s.thrust = s.throttle = 0; s.phase = 'destroyed'; if (!boomed && t > 2) { boomed = true; b.vel = [5, -90, 0]; s.propellantFraction = 0; vfx.onEvent({ type: 'impact', t, altitude: 0, speed: 90, bodyId: 0, text: '' }, s); } b.alive = false; }, cam: () => look([4, 1.6, 6], [0, 1, 0], 50) },
   chuteSide: { bg: 'far', until: (s) => s.bodies[0].chute?.kind === 'main', after: 4, cam: follow(3.5, 1.4, 5, 45, 2.0) },
@@ -62,7 +62,7 @@ w.__shot = (name: string) => {
   const l = makeLaunch(S.site ?? 'desert'); l.railLength = 2.4; if (S.site) l.site = S.site; const an = analyseDesign(d, l), fl = createFlight(d, l, ground); model.setDesign(d, an); model.setStages(d.stages.map((_, i) => i), true);
   vfx.clear(); vfx.begin(d, an, l, ground); vfx.setForceArrows(!!S.forces); vfx.setTrail(!!S.path); vfx.drawStages = true; vfx.light.sunDir.copy(sunDir); if (S.site === 'moon') scene.environmentIntensity = 0.12; else scene.environmentIntensity = 0.7;
   let t = 0, hit = -1; const dt = S.dt ?? 1 / 60; const ctx = { dt, time: 0, camera: cam, quality: S.quality ?? ('high' as const) }; S.cam === undefined || look([5, 1.6, 6], [0, 1, 0]); let snap = fl.snapshot, n = 0;
-  while (n++ < 40000) { const e = fl.step(dt); snap = fl.snapshot; if (S.tweak) S.tweak(snap); S.hack?.(snap, e, t); t += dt; ctx.time = t; const b = snap.bodies[0]; model.setHeat(snap.throttle); for (const q of e) if (!S.hack) vfx.onEvent(q, snap); vfx.update(snap, ctx, dt); if (hit < 0 && S.until(snap, t)) hit = t; if (hit >= 0 && t >= hit + (S.after ?? 0)) break; void b; }
+  while (n++ < 40000) { const e = fl.step(dt); snap = fl.snapshot; if (S.tweak) S.tweak(snap); S.hack?.(snap, e, t); t += dt; ctx.time = t; const b = snap.bodies[0]; model.setHeat(snap.throttle); for (const q of e) if (!S.hack) vfx.onEvent(q, snap); S.cam(snap); vfx.update(snap, ctx, dt); if (hit < 0 && S.until(snap, t)) hit = t; if (hit >= 0 && t >= hit + (S.after ?? 0)) break; void b; }
   const b = snap.bodies[0]; model.group.visible = b.alive; model.group.position.fromArray(b.origin); model.group.quaternion.fromArray(b.quat); model.setStages(b.stages, b.hasNose);
   S.cam(snap); sun.position.fromArray(b.origin).addScaledVector(sunDir, 25); const q = dead as unknown as { o: number[] } | null; if (q) sun.position.set(q.o[0], q.o[1], q.o[2]).addScaledVector(sunDir, 25); sun.target.position.copy(sun.position).addScaledVector(sunDir, -25); sun.target.updateMatrixWorld();
   vfx.update(snap, ctx, 0); if (S.bg === 'near') scene.background = env; renderer.render(scene, cam);
