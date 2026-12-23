@@ -11,6 +11,8 @@ export function install(game: Game): void {
     game, get, set, emit, log, shell: () => useShell.getState(), ready: () => useShell.getState().booted && useShell.getState().cover === 'clear', settled: quiet,
     /** n frames of dt seconds without drawing them */
     step(seconds: number, dt = 1 / 30, draw = false): void { const r = game.engine.render; if (!draw) game.engine.render = () => {}; try { for (let t = 0; t < seconds - 1e-9; t += dt) game.frame(dt); } finally { game.engine.render = r; } },
+    /** a still from anywhere, without moving time */
+    from(p: [number, number, number], t: [number, number, number], fov = 40): void { const c = game.engine.camera; c.position.set(...p); c.up.set(0, 1, 0); c.lookAt(...t); c.fov = fov; game.engine.nearOverride = 0.05; for (let i = 0; i < 2; i++) game.engine.render({ dt: 1 / 60, time: performance.now() / 1000, camera: c, quality: game.engine.quality }); game.engine.nearOverride = null; },
     draw(dt = 1 / 60): void { game.frame(dt); },
     async go(p: Phase): Promise<void> { emit('go', { phase: p }); await quiet(); },
     async field(site: SiteId = 'coast', hour?: number): Promise<void> { const l = makeLaunch(site); if (hour !== undefined) l.timeOfDay = hour; set({ launch: l }); await api.go('field'); },

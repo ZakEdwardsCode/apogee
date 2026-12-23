@@ -28,13 +28,14 @@ export function patchShadowChunk(): void {
       float px = 1.0 / mapSize.x, spread = blur * ( idx < 0.5 ? 1.0 : ( idx < 1.5 ? 0.62 : 0.5 ) );
       highp float z = c.z + bias * ( idx < 0.5 ? 1.0 : ( idx < 1.5 ? ratio * 0.5 : ratio * ratio * 0.3 ) );
       highp vec2 cell = vec2( mod( idx, 2.0 ), floor( idx * 0.5 ) );
-      float s = 0.0;
+      float s = 0.0; int taps = blur < 2.0 ? 5 : 9;
       for ( int i = 0; i < 9; i ++ ) {
-        vec2 o = vogelDiskSample( i, 9, phi ) * spread * px;
+        if ( i >= taps ) break;
+        vec2 o = vogelDiskSample( i, taps, phi ) * spread * px;
         highp vec2 p = clamp( uv + o, vec2( px ), vec2( 1.0 - px ) );
         s += texture( shadowMap, vec3( ( p + cell ) * 0.5, z ) );
       }
-      s /= 9.0;
+      s /= float( taps );
       float edge = count > 2.5 ? idx - 1.0 : idx;
       s = mix( s, 1.0, max( edge, 0.0 ) * smoothstep( 0.4, 0.49, far * shrink ) );
       return mix( 1.0, s, intensity );
@@ -66,11 +67,11 @@ export class SunShadow {
     s.updateMatrices = () => this.fit();
     this.configure(2048, 3);
   }
-  configure(size: number, count: number): void {
+  configure(size: number, count: number, lite = false): void {
     const s = this.light.shadow;
     this.count = count;
     if (s.mapSize.x !== size) { s.mapSize.set(size, size); s.map?.dispose(); s.map = null as never; }
-    s.radius = count * 10000 + RATIO * 100 + 2.6;
+    s.radius = count * 10000 + RATIO * 100 + (lite ? 1.7 : 2.6); // a blur under 2 also means fewer taps
   }
   aim(toLight: THREE.Vector3): void { this.toLight.copy(toLight); }
   setFocus(p: THREE.Vector3, radius: number): void {

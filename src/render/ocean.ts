@@ -61,8 +61,11 @@ void main() {
   float dep = bedAt(p);
   float shoal = smoothstep(0.0, 2.0, dep);
   // three scales of waves; mip-mapping removes what a pixel cannot resolve and the loss goes into roughness instead
-  vec4 a = texture2D(tWaveA, p / oTileA), b1 = texture2D(tWaveB, p / oTileB), b2 = texture2D(tWaveB, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / (oTileB * 0.31) + oTime * 0.013);
+  vec4 a = texture2D(tWaveA, p / oTileA), a3 = texture2D(tWaveA, vec2(p.x * 0.788 - p.y * 0.616, p.x * 0.616 + p.y * 0.788) / (oTileA * 2.37)), b1 = texture2D(tWaveB, p / oTileB), b2 = texture2D(tWaveB, vec2(p.x * 0.8 - p.y * 0.6, p.x * 0.6 + p.y * 0.8) / (oTileB * 0.31) + oTime * 0.013);
   float gust = 0.55 + 0.9 * texture2D(pFlat, p / 900.0 + oTime * 0.0011).r;
+  // from height, a second turned swell and wandering slicks hide the repeat of the first
+  float mixA = smoothstep(150.0, 900.0, dist), slick = texture2D(pFlat, p / 5200.0 + 0.3).r * 0.6 + texture2D(pFlat, p / 1700.0 - oTime * 0.0006).r * 0.4;
+  a.yz = mix(a.yz, vec2(a3.y * 0.788 + a3.z * 0.616, a3.z * 0.788 - a3.y * 0.616) * 0.9, mixA * smoothstep(0.4, 0.6, slick)) * (1.0 - 0.75 * smoothstep(600.0, 2600.0, dist)); gust *= mix(1.0, 0.35 + 1.5 * smoothstep(0.35, 0.68, slick), smoothstep(200.0, 1500.0, dist));
   vec2 s = a.yz * oAmp * mix(0.35, 1.0, shoal) + (b1.yz * 0.85 + b2.yz * 0.5) * gust * mix(0.5, 1.0, shoal);
   float la = smoothstep(oTileA / 60.0, oTileA / 5.0, px), lb = smoothstep(oTileB / 90.0, oTileB / 7.0, px), lc = smoothstep(oTileB * 0.31 / 90.0, oTileB * 0.31 / 7.0, px);
   float var_ = 0.0011 + 0.004 * la * oAmp * oAmp + 0.0095 * lb * gust * gust + 0.006 * lc * gust * gust;
@@ -75,6 +78,10 @@ void main() {
   float muW = max(sqrt(1.0 - (1.0 - V.y * V.y) * 0.565), 0.3);
   vec2 bend = (V.xz * 0.32 - N.xz * 0.9) * min(max(dep, 0.0), 6.0);
   float bed = max(bedAt(p - bend), 0.0); bed = mix(max(dep, 0.0), bed, 0.75);
+  // reefs, sand bars and darker channels, seen as colour only: the shoreline itself is left alone
+  float open_ = smoothstep(1.6, 5.0, dep);
+  if (open_ > 0.0) { float bar = texture2D(pFlat, p / 9300.0 + 0.23).r, chan = texture2D(pFlat, p / 6100.0 + (bar - 0.5) * 0.12).b, lump = texture2D(pFlat, p / 1150.0 + 0.61).r;
+    bed = max(bed + open_ * (smoothstep(0.42, 0.72, bar) * 17.0 + smoothstep(0.72, 0.98, chan) * 9.0 + (lump - 0.5) * 7.0 - 1.0), 0.9 * open_); }
   float path = bed * (1.0 / muW + 1.0 / max(sqrt(1.0 - (1.0 - hzSun.y * hzSun.y) * 0.565), 0.5));
   vec3 K = vec3(0.32, 0.047, 0.038);
   highp vec2 pb = p - V.xz * bed * 0.7;
@@ -140,7 +147,7 @@ export class Ocean {
         oLevel: { value: 0 }, oScale: { value: 1 }, oCentre: { value: new THREE.Vector2() }, oTileA: { value: 170 }, oTileB: { value: 14 }, oAmp: { value: 0.6 },
         oBox: { value: new THREE.Vector4(-1, -1, 2, 2) }, oHasBed: { value: 0 }, oTime: { value: 0 }, oWhite: { value: 0.5 }, oOuter: { value: this.outer },
         oSunE: { value: new THREE.Color() }, oAmb: { value: new THREE.Color() }, oSand: { value: new THREE.Color(0.86, 0.76, 0.58) },
-        oShallow: { value: new THREE.Color(0.012, 0.30, 0.33) }, oDeep: { value: new THREE.Color(0.004, 0.075, 0.19) },
+        oShallow: { value: new THREE.Color(0.008, 0.22, 0.27) }, oDeep: { value: new THREE.Color(0.003, 0.055, 0.16) },
       },
     });
     this.mesh = new THREE.Mesh(this.grid(), this.material);
@@ -173,9 +180,9 @@ export class Ocean {
     rt.texture.wrapS = rt.texture.wrapT = THREE.RepeatWrapping; rt.texture.anisotropy = 8;
     return { tile, rt, omega, phase0, pass: new FullscreenPass(new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: WAVE_FRAG, uniforms: { uW: { value: w }, uTile: { value: tile } } })) };
   }
-  private grid(seg = 192): THREE.BufferGeometry {
+  private grid(seg = 192, grow = 0.034): THREE.BufferGeometry {
     const radii = [0]; let r = 0.6;
-    while (r < this.outer) { radii.push(r); r += Math.max(0.6, r * 0.034); }
+    while (r < this.outer) { radii.push(r); r += Math.max(0.6, r * grow); }
     radii.push(this.outer);
     const pos: number[] = [], idx: number[] = [];
     radii.forEach((q, i) => { for (let j = 0; j < seg; j++) { const a = (j + (i & 1) * 0.5) / seg * Math.PI * 2; pos.push(Math.cos(a) * q, 0, Math.sin(a) * q); } });
@@ -211,12 +218,19 @@ export class Ocean {
   }
   clearHeightmap(): void { this.material.uniforms.oHasBed!.value = 0; this.material.uniforms.oFarHalf!.value = 0; this.bed?.dispose(); this.bedFar?.dispose(); this.bed = this.bedFar = null; }
   setWind(speed: number): void { const u = this.material.uniforms; u.oAmp!.value = THREE.MathUtils.clamp(0.3 + speed * 0.075, 0.3, 1.3); u.oWhite!.value = THREE.MathUtils.smoothstep(speed, 4, 13); }
-  setQuality(_q: Quality): void { /* same cost everywhere: 2 small wave tiles and one shader */ }
+  private lite = false; private turn = 0;
+  /** phones get a third of the triangles, and refresh the two wave tiles on alternate frames */
+  setQuality(q: Quality): void {
+    const lite = q === 'low'; if (lite === this.lite) return; this.lite = lite;
+    this.mesh.geometry.dispose(); this.mesh.geometry = lite ? this.grid(112, 0.058) : this.grid();
+  }
 
   update(r: THREE.WebGLRenderer, time: number): void {
     this.material.uniforms.oTime!.value = time % 3600;
-    for (const s of this.sets) {
-      const w = s.pass.material.uniforms.uW!.value as THREE.Vector4[];
+    this.turn++;
+    for (let n = 0; n < this.sets.length; n++) {
+      if (this.lite && this.turn > 4 && (this.turn & 1) !== n) continue;
+      const s = this.sets[n]!, w = s.pass.material.uniforms.uW!.value as THREE.Vector4[];
       for (let i = 0; i < WAVES; i++) w[i]!.w = (s.phase0[i]! - s.omega[i]! * time) % (Math.PI * 2);
       s.pass.render(r, s.rt);
     }

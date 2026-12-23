@@ -33,7 +33,7 @@ export class Environment implements IEnvironment {
   private hour = 12; private weather: Weather = { windSpeed: 4, windFrom: 0, gust: 0.3, temperature: 0 }; private frame = 0; private lastTime = -1;
   private pmrem: THREE.PMREMGenerator; private envRT: THREE.WebGLRenderTarget | null = null; private envKey = new THREE.Vector4(9, 9, 9, 9); private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial;
   private loader = new THREE.TextureLoader(); private maps: THREE.Texture[] = []; private earth: THREE.Texture | null = null; private token = 0;
-  private windTime = 0; altitude = 2;
+  private shX = 1e9; private shY = 1e9; private windTime = 0; altitude = 2;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     patchShadowChunk();
@@ -59,8 +59,8 @@ export class Environment implements IEnvironment {
   get cloudBase(): number | null { return this.look.clouds ? this.look.clouds.base : null; }
 
   setQuality(q: Quality): void {
-    this.quality = q; this.clouds.setQuality(q);
-    this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 4096 }[q], q === 'low' ? 2 : 3);
+    this.quality = q; this.clouds.setQuality(q); this.sea.setQuality(q);
+    this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 4096 }[q], q === 'low' || q === 'medium' ? 2 : 3, q === 'low' || q === 'medium');
   }
 
   async setSite(site: SiteId, hour: number, weather: Weather): Promise<void> {
@@ -194,7 +194,7 @@ export class Environment implements IEnvironment {
       s2.set(cl.base, cl.top, 0.82, inside * 0.0005);
       u.hzFogCol!.value.set(cu.cSunCol!.value.r * 0.14 + this.amb.r * 0.2, cu.cSunCol!.value.g * 0.14 + this.amb.g * 0.2, cu.cSunCol!.value.b * 0.14 + this.amb.b * 0.2);
       cu.sSun!.value.copy(this.sunDirection);
-      if (sh.w > 0 && alt < 60000) this.atmo.drawShadow(r, this.clouds.shadow);
+      if (sh.w > 0 && (cloudPasses > 1 || this.frame % 4 === 0 || box.x !== this.shX || box.y !== this.shY)) { this.shX = box.x; this.shY = box.y; this.atmo.drawShadow(r, this.clouds.shadow); }
       this.clouds.render(r, cam, width, height, cloudPasses);
     } else { sh.w = 0; s2.set(1e6, 2e6, 1, 0); }
 

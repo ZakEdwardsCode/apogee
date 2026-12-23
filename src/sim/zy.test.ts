@@ -1,22 +1,23 @@
 import { test } from 'vitest';
+import { analyseDesign } from './index';
 import { Flight } from './flight';
+import { randomDesign, randomLaunch } from './testkit';
 import { STARTER_DESIGNS } from './starters';
 import { makeLaunch } from './testkit';
+import { SITES } from '../core/sites';
+import { Rng } from './vec';
 test('trace', async () => {
-  const out: string[] = [];
-  for (const id of ['starter-double', 'starter-potato', 'starter-needle', 'starter-stairway', 'starter-tangerine']) {
-    out.push(id);
-    for (const v of ['base', 'h/2', 'h/4', 'nomis', 'nocant', 'nogust', 'nowind', 'nowind,nomis', 'nocant,nomis','nocant,nogust', 'seed2', 'seed3']) {
-      const d = structuredClone(STARTER_DESIGNS.find((x) => x.id === id)!), L = makeLaunch('mars', { seed: v === 'seed2' ? 2 : v === 'seed3' ? 3 : 1 });
-      if (v.includes('nocant')) d.stages.forEach((s) => s.fins && (s.fins.cant = 0));
-      if (v.includes('nogust')) L.weather.gust = 0; if (v.includes('nowind')) { L.weather.gust = 0; L.weather.windSpeed = 0; }
-      const f = new Flight(d, L, () => 0) as any; if (v.includes('nomis')) f.mis = [0, 0];
-      const cs = f.chooseStep.bind(f); if (v[0] === 'h') f.chooseStep = () => cs() / Number(v[2]);
-      let first = 0, peak = 0, roll = 0; const s = f.snapshot; let trail = '';
-      let nx = 0.5;
-      while (!f.done && s.phase !== 'descent' && s.t < 100) { f.step(0.02); const a = s.angleOfAttack * 57.3; peak = Math.max(peak, a); if (a > 45 && !first && s.t > 0.3) first = s.t; if (s.t > nx && trail.length < 150) { trail += `${nx}:${peak.toFixed(0)}/p${f.b0.p.toFixed(0)} `; peak = 0; nx *= 1.4; nx = Math.round(nx * 10) / 10; } }
-      out.push(`  ${v.padEnd(14)} apo ${s.altitude.toFixed(0).padStart(7)} >45deg@${first.toFixed(1)}  ${trail}`);
-    }
+  const out: string[] = []; const R = new Rng(77);
+  const ts: number[] = []; const bad: string[] = []; let n = 0, w = 0;
+  const t1 = performance.now();
+  while (performance.now() - t1 < 45000 && n < 400) {
+    const d = randomDesign(R), L = randomLaunch(R), c = process.cpuUsage().user; const a = analyseDesign(d, L); ts.push((process.cpuUsage().user - c) / 1000);
+    const f = new Flight(d, L, () => L.position[1]), s = f.finish(), p = a.predicted; n++;
+    if (Math.abs(p.apogee - s.apogee) > Math.max(5, 0.1 * s.apogee)) { w++; bad.push(`#${n} ${L.site} n${d.stages.length} ${d.control.type} pred ${p.apogee.toFixed(0)} fly ${s.apogee.toFixed(0)} ${p.outcome}/${s.outcome} [${a.warnings.filter((x) => x.level !== 'tip').map((x) => x.code)}] ${f.events.filter(e=>['breakup','flutter','motorBurst','separation'].includes(e.type)).map(e=>e.type+e.t.toFixed(1))}`); }
   }
+  ts.sort((x, y) => x - y); out.push(`${n} random, ${w} off >10%; analysis cpu p50 ${ts[n >> 1]} p95 ${ts[Math.floor(n * .95)]} max ${ts[n - 1]}`, ...bad.slice(0, 60));
+  // other seeds on starters
+  let off = 0, tot = 0; for (const d of STARTER_DESIGNS) for (const site of ['coast', 'alpine', 'mars'] as const) for (const seed of [2, 3]) for (const windSpeed of [0, SITES[site].windRange[1]]) { const L = makeLaunch(site, { seed }); L.weather.windSpeed = windSpeed; const p = analyseDesign(d, L).predicted.apogee, f = new Flight(d, L, () => 0).finish().apogee; tot++; if (Math.abs(p - f) > Math.max(5, .1 * f)) { off++; out.push(`${d.name} ${site} seed${seed} w${windSpeed} ${p.toFixed(0)} ${f.toFixed(0)}`); } }
+  out.push(`starters ${off}/${tot} off`);
   (await import('node:fs')).writeFileSync('/tmp/claude-0/s/094239222660/scratchpad/tr.txt', out.join('\n'));
-}, 110000);
+}, 170000);

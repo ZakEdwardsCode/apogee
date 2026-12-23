@@ -13,7 +13,7 @@ const f0 = (x: number): string => x.toFixed(0), f1 = (x: number): string => x.to
 
 interface Flown {
   apogee: number; maxSpeed: number; maxMach: number; maxAccel: number; maxQ: number; maxG: number; timeToApogee: number; flightTime: number; landingSpeed: number; drift: number; outcome: FlightOutcome;
-  railExit: number; flutterRatio: number; flutterStage: number; ignitionAlt: number[]; ripped: ('drogue' | 'main')[]; ripSpeed: number; mainSpeed: number; tumbledStage: number /* -1 = kept pointing forwards */; tippy: number /* how near the thrust line came to pushing the nose past what the fins can hold; 1 = lost */; tumbleSpeed: number; tumbleAlt: number; crushed: boolean;
+  railExit: number; flutterRatio: number; flutterStage: number; ignitionAlt: number[]; ripped: ('drogue' | 'main')[]; ripSpeed: number; mainSpeed: number; tumbledStage: number /* -1 = kept pointing forwards */; tippy: number /* how near the thrust line came to pushing the nose past what the fins can hold; 1 = lost */; gustAngle: number /* angle the wind meets it at as it leaves the rail, rad */; tumbleSpeed: number; tumbleAlt: number; crushed: boolean;
 }
 
 /** Point-mass flight whose nose follows the airflow with a lag set by its own stability. Same air, motor, drag and wind as the 6-DOF. */
@@ -22,7 +22,7 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
   const air = makeAir(), ms: MassState = { m: 1, cg: 0, It: 1, Ia: 1 }, wind = new Wind({ ...L, weather: { ...L.weather, gust: 0 } });
   const count = d.stages.map(clusterCount), left = runs.map((r, i) => r.curve.propellantMass * count[i]);
   const rail = railDirection(clamp(fin(L.tilt), 0, 1.4), fin(L.azimuth)), u = [...rail], railLen = max(0.05, fin(L.railLength, 1));
-  const o: Flown = { apogee: 0, maxSpeed: 0, maxMach: 0, maxAccel: 0, maxQ: 0, maxG: 0, timeToApogee: 0, flightTime: 0, landingSpeed: 0, drift: 0, outcome: 'crashed', railExit: 0, flutterRatio: 0, flutterStage: 0, ignitionAlt: [0], ripped: [], ripSpeed: 0, mainSpeed: 0, tumbledStage: -1, tippy: 0, tumbleSpeed: 0, tumbleAlt: 0, crushed: false };
+  const o: Flown = { apogee: 0, maxSpeed: 0, maxMach: 0, maxAccel: 0, maxQ: 0, maxG: 0, timeToApogee: 0, flightTime: 0, landingSpeed: 0, drift: 0, outcome: 'crashed', railExit: 0, flutterRatio: 0, flutterStage: 0, ignitionAlt: [0], ripped: [], ripSpeed: 0, mainSpeed: 0, tumbledStage: -1, tippy: 0, gustAngle: 0, tumbleSpeed: 0, tumbleAlt: 0, crushed: false };
   const r = [rail[0] * RAIL_STANDOFF, y0 + rail[1] * RAIL_STANDOFF, rail[2] * RAIL_STANDOFF], v = [0, 0, 0], yStart = r[1];
   const tvc = d.control.type === 'tvc', hold = tvc || !site.atmosphere, wallA = (V: Vehicle) => 2 * PI * V.wallR * V.wall;
   const ks = vehs.map((V) => V.fins.map((f) => flutterSpeed(f.design, { pressure: 1, sound: 1 })));       // scales with a / sqrt(p)
@@ -60,7 +60,7 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
       const vn = max(0, vr + a * h); s = vn === 0 && a < 0 && s < 0.02 ? 0 : max(0, s + (vr + 0.5 * a * h) * h);
       const vv = s <= 0 ? 0 : vr + a * h; for (let i = 0; i < 3; i++) { v[i] = u[i] * vv; r[i] = (i === 1 ? y0 : 0) + u[i] * (RAIL_STANDOFF + s); }
       o.maxAccel = max(o.maxAccel, abs(a)); o.maxSpeed = max(o.maxSpeed, abs(vv)); t += h;
-      if (s >= railLen) { onRail = false; o.railExit = vv; if (!burning && stage < n - 1) sepT = t + fin(d.stages[stage + 1].ignitionDelay); }
+      if (s >= railLen) { onRail = false; o.railExit = vv; if (site.atmosphere) o.gustAngle = Math.atan2(hypot(w[0], w[2]), max(vv, 0.1)); if (!burning && stage < n - 1) sepT = t + fin(d.stages[stage + 1].ignitionDelay); }
       else if (!burning && s <= 0) { o.outcome = broke ?? 'padFailure'; return o; }
       continue;
     }
@@ -171,8 +171,8 @@ export function analyseDesign(d: RocketDesign, L: LaunchConfig): DesignAnalysis 
 
   let P = { apogee: F.apogee, maxSpeed: F.maxSpeed, maxMach: F.maxMach, maxAccel: F.maxAccel, maxQ: F.maxQ, timeToApogee: F.timeToApogee, flightTime: F.flightTime, landingSpeed: F.landingSpeed, drift: F.drift, outcome: F.outcome };
   let railExit = F.railExit;
-  // a rocket that swaps ends, or might, has no tidy path to approximate: fly its climb with the real engine
-  const loose = F.outcome !== 'padFailure' && (d.control.type === 'tvc' ? F.tumbledStage >= 0 : !site.atmosphere || F.tumbledStage >= 0 || F.tippy > TIPPY);
+  // a rocket that swaps ends or breaks, or might, has no tidy path to approximate: fly its climb with the real engine
+  const loose = F.outcome !== 'padFailure' && (F.tumbledStage >= 0 || F.crushed || F.flutterRatio > 0.95 || F.gustAngle > SIDEWAYS || (d.control.type !== 'tvc' && (!site.atmosphere || F.tippy > TIPPY)));
   if (loose || F.outcome === 'motorBurst') {
     const c = new Flight(d, L, () => L.position[1], true).climb(WORK), S = c.sum;
     railExit = S.railExitVelocity || railExit; F.tumbledStage = c.tumbledStage; F.tumbleSpeed = c.tumbleSpeed; F.tumbleAlt = c.tumbleAlt;
@@ -195,7 +195,7 @@ function initialThrust(c: MotorCurve): number {
   return m;
 }
 /** share of the losing angle at which the quick model stops being trusted, and the most attitude steps the real engine may spend on a forecast */
-const TIPPY = 0.35, WORK = 60000;
+const TIPPY = 0.35, SIDEWAYS = 0.2, WORK = 60000;
 /** the real engine has done the climb; the fall is simple enough for the quick model */
 function finishOnPaper(d: RocketDesign, L: LaunchConfig, F: Flown, c: Climb): void {
   const o = L.position, r = [c.r[0] - fin(o[0]), c.r[1], c.r[2] - fin(o[2])], broken = c.events.some((e) => e.type === 'motorBurst') ? 'motorBurst' : c.events.some((e) => e.type === 'breakup') ? 'shredded' : null;

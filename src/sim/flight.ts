@@ -146,7 +146,7 @@ export class Flight implements IFlight {
       if (this.site.atmosphere && !this.burning && this.sepT === Infinity && b.v[1] < 0 && b.mode !== 'rail' && !this.touched) break;
     }
     if (this.burning) this.cutMotor();
-    o.m = b.ms.m; o.veh = b.veh!; o.t = this.t; o.alive = b.alive; o.finished = this._done || this.touched; if (press > 0) o.dragArea = push / press;
+    o.r = b.r; o.v = b.v; o.m = b.ms.m; o.veh = b.veh!; o.t = this.t; o.alive = b.alive; o.finished = this._done || this.touched; if (press > 0) o.dragArea = push / press;
     if (this.touched && !this._done) this.end(this.outcome ?? 'crashed');
     return o;
   }

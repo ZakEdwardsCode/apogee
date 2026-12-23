@@ -25,6 +25,8 @@ export class Plume {
   readonly flame = new THREE.Color(); length = 1; private smoky = 0.5; private hot = 0; private seed = 0; private phase = 0;
   /** current flicker, 0.8..1.2 */
   flicker = 1;
+  /** reduced motion: a steady flame */
+  calm = false;
   constructor() {
     this.mat = new THREE.ShaderMaterial({
       side: THREE.BackSide, transparent: true, depthWrite: false, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor,
@@ -88,7 +90,7 @@ export class Plume {
   /** positions in world space; dir = unit exhaust direction */
   update(positions: THREE.Vector3[], n: number, dir: THREE.Vector3, re: number, throttle: number, pressureRatio: number, air: number, dt: number, cam: THREE.PerspectiveCamera, q: Quality, ground: number, viewH: number) {
     if (throttle < 0.004 || !n) { this.hide(); return; }
-    this.phase += dt; this.seed = (Math.sin(this.phase * 47) + Math.sin(this.phase * 71.3 + 1) + Math.sin(this.phase * 23.7 + 4)) / 3; this.flicker = 1 + this.seed * 0.12;
+    this.phase += dt; this.seed = (Math.sin(this.phase * 47) + Math.sin(this.phase * 71.3 + 1) + Math.sin(this.phase * 23.7 + 4)) / 3; this.flicker = this.calm ? 1 : 1 + this.seed * 0.12;
     const U = this.mat.uniforms, lg = Math.max(0, Math.log10(Math.max(pressureRatio, 0.01))), spread = Math.min(2.6, lg * 0.8), a = Math.min(1, Math.pow(Math.max(air, 0), 0.4));
     const Lf = (24 + 20 * (1 - this.hot * 0.35)) * (0.35 + 0.65 * throttle) * (1 + 0.8 * spread) * (0.93 + 0.07 * this.flicker);
     const Lm = a > 0.05 ? Lf * 1.02 : 46, Rm = Math.min(60, a > 0.05 ? (1 + spread * 1.6) * 3.4 + Lf * 0.02 : (1 + spread * 1.5 + Lm * (0.012 + 0.19 * spread)) * 1.35);

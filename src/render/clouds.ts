@@ -17,37 +17,56 @@ uniform vec4 cDeck;     // base, top, cover, extinction per metre
 uniform vec4 cShape;    // sheet 0..1, 3-D tile size, cirrus amount, cirrus height
 uniform highp vec3 cWind;     // metres drifted x, z, churn
 const highp mat3 TURN = mat3(0.80, 0.36, -0.48, -0.60, 0.48, -0.64, 0.0, 0.80, 0.60);
-float cover2D(highp vec2 xz) {
+// Slow part of the weather, metres to hundreds of kilometres: 0 = settled, 1 = heaped up.
+float weather(highp vec2 xz) {
   highp vec2 q = xz + cWind.xy;
-  float a = texture2D(tFlat, q / 46000.0).r, b = texture2D(tFlat, q / 390000.0 + 0.37).r, c = textureLod(tFlat, q / 11500.0 + 0.11, 2.0).g;
-  float heaps = a * 0.62 + c * 0.38 + (b - 0.5) * 0.55;
-  float lo = 1.0 - cDeck.z;
-  float cu = smoothstep(lo * 0.62 + 0.13, lo * 0.62 + 0.42, heaps);
-  float sheet = smoothstep(4200.0, 8500.0, length(xz) + (a - 0.5) * 3500.0) * clamp(0.72 + (a - 0.5) * 0.9 + (b - 0.45) * 1.2, 0.0, 1.0) * cDeck.z;
-  return mix(cu, sheet, cShape.x);
+  float a = texture2D(tFlat, q / 46000.0).r;
+  vec2 w = textureLod(tFlat, q / 900000.0 + 0.2, 0.0).ra - 0.5;
+  float b = textureLod(tFlat, q / 390000.0 + w * 0.3 + 0.37, 0.0).r;
+  if (cShape.x > 0.5) return smoothstep(4200.0, 8500.0, length(xz) + (a - 0.5) * 3500.0) * clamp(0.72 + (a - 0.5) * 1.3 + (b - 0.45) * 1.4, 0.0, 1.0) * cDeck.z;
+  return smoothstep(0.0, 1.0, 0.5 + (a - 0.5) * 1.5 + (b - 0.5) * 2.1 + (cDeck.z - 0.5) * 1.3);
 }
-// fine: 0 = soft far version, 1 = every wisp
-float cloudAt(highp vec2 xz, highp float h, float cov, float fine) {
+// How strongly one column of air is rising. Below 0 = clear. Cells about a tenth of the tile across, with lobes on their flanks.
+float column(highp vec2 xz, float w, float lod) {
+  if (cShape.x > 0.5) return w;
+  highp vec2 q = xz + cWind.xy; q = vec2(q.x * 0.891 + q.y * 0.454, q.y * 0.891 - q.x * 0.454) / cShape.y;
+  float g = textureLod(tFlat, q, lod).g;
+  return clamp((g - mix(0.90, 0.53, w)) / 0.34, -0.3, 1.0);
+}
+// fine: 0 = soft far version, 1 = with billows; detail: small cauliflower lumps
+float cloudAt(highp vec2 xz, highp float h, float cov, float fine, float detail) {
   float hn = (h - cDeck.x) / (cDeck.y - cDeck.x);
-  if (hn <= 0.0 || hn >= 1.0 || cov < 0.01) return 0.0;
-  float topH = mix(0.3, 1.0, cov);
-  if (cShape.x > 0.5) { highp vec2 r = xz + cWind.xy; topH = 0.22 + 0.62 * smoothstep(0.3, 0.75, textureLod(tFlat, r / 21000.0 + 0.3, 1.0).r) + 0.3 * textureLod(tFlat, r / 12000.0, 2.0).g; } // rolling tops
+  if (hn <= 0.0 || hn >= 1.0) return 0.0;
+  if (cShape.x < 0.5) { // cumulus: every column starts at the same flat base and domes over
+    float core = cov - pow(hn, 1.2);
+    if (core < -0.2) return 0.0;
+    float grow = smoothstep(0.0, 0.22, hn);
+    if (fine > 0.0) {
+      highp vec3 q = TURN * (vec3(xz.x + cWind.x, h, xz.y + cWind.y) / (cShape.y * 0.15));
+      core += (textureLod(tVol, q, 0.0).r - 0.56) * mix(0.16, 0.85, grow) * fine;
+      if (detail > 0.0 && core > -0.02 && core < 0.3) {
+        float e = textureLod(tVol, q * 4.3 + vec3(0.0, cWind.z, 0.0), 0.0).g;
+        core -= mix(e, 1.0 - e, grow) * 0.17 * detail;
+      }
+    }
+    return clamp(core / mix(0.30, 0.09, fine), 0.0, 1.0) * smoothstep(0.0, 0.05, hn) * mix(0.55, 1.0, hn);
+  }
+  if (cov < 0.01) return 0.0;
+  highp vec2 r = xz + cWind.xy;
+  float topH = 0.2 + 0.75 * smoothstep(0.32, 0.72, textureLod(tFlat, r / 21000.0 + 0.3, 1.0).r) + 0.35 * (textureLod(tFlat, r / 12000.0, 2.0).g - 0.35); // rolling tops
   float prof = smoothstep(0.0, 0.07, hn) * (1.0 - smoothstep(topH * 0.45, topH, hn));
   float far = clamp((0.30 - (1.0 - cov * prof) * 0.68) / 0.24, 0.0, 1.0);
   if (fine <= 0.0) return far * 0.5;
   // turned off-axis so the noise lattice never lines up with the horizon
-  highp vec3 q = TURN * (vec3(xz.x + cWind.x, h * 1.15, xz.y + cWind.y) / cShape.y);
+  highp vec3 q = TURN * (vec3(r.x, h * 1.15, r.y) / cShape.y);
   float n = textureLod(tVol, q, 0.0).r;
-  float m = 1.0 - cov * prof;
-  float d = clamp((n - 0.16 - m * 0.68) / 0.3, 0.0, 1.0);
-  if (d <= 0.0) return mix(far * 0.5, 0.0, min(fine * 4.0, 1.0));
-  if (fine > 0.35) {
+  float d = clamp((n - 0.16 - (1.0 - cov * prof) * 0.68) / 0.3, 0.0, 1.0);
+  if (d > 0.0 && detail > 0.0) {
     float e = textureLod(tVol, q * 6.7 + vec3(0.0, cWind.z, 0.0), 0.0).g;
-    float er = mix(e, 1.0 - e, clamp(hn * 5.0, 0.0, 1.0)); // wispy underneath, cauliflower on top
-    d = clamp((d - er * 0.55 * (1.0 - d * 0.75)) / 0.66, 0.0, 1.0);
+    float er = mix(e, 1.0 - e, clamp(hn * 5.0, 0.0, 1.0));
+    d = clamp((d - er * 0.55 * detail * (1.0 - d * 0.75)) / 0.66, 0.0, 1.0);
   }
-  d = clamp(d * 1.7, 0.0, 1.0);
-  return mix(far * 0.5, d, clamp(fine * 4.0, 0.0, 1.0));
+  return mix(far * 0.5, clamp(d * 1.7, 0.0, 1.0), clamp(fine * 4.0, 0.0, 1.0));
 }`;
 
 const MARCH = /* glsl */ `
@@ -56,7 +75,7 @@ layout(location = 0) out highp vec4 outCol; layout(location = 1) out highp vec4 
 varying highp vec3 vRay; varying vec2 vUv;
 ${HAZE_GLSL}
 ${DENSITY_GLSL}
-uniform highp vec3 cCam; uniform vec3 cSunCol, cAmbTop, cAmbLow, cHighSun; uniform float cFrame;
+uniform highp vec3 cCam; uniform vec3 cSunCol, cAmbTop, cAmbLow, cHighSun; uniform float cFrame, cPix;
 highp float altAt(highp float t, highp float b, highp float c) { highp float q = c + 2.0 * b * t + t * t; return q / (sqrt(hzR * hzR + q) + hzR); }
 // distance to the shell at height s: x = first, y = second positive crossing, -1 = none
 highp vec2 shell(highp float b, highp float r, highp float s) {
@@ -89,8 +108,9 @@ void main() {
       highp float h = altAt(t, b, c0);
       highp vec2 xz = cCam.xz + dir.xz * t;
       float fine = clamp(1.0 - (t - 60000.0) / 190000.0, 0.0, 1.0);
-      float cov = cover2D(xz);
-      float d = cloudAt(xz, h, cov, fine);
+      float w = weather(xz), lod = clamp(log2(t * cPix / cShape.y * 512.0), 0.0, 3.0), cov = column(xz, w, lod);
+      float detail = 1.0 - smoothstep(14000.0, 34000.0, t);
+      float d = cov > -0.2 ? cloudAt(xz, h, cov, fine, detail) : 0.0;
       if (d > 0.0 && empty > 8.0) { t = max(t - big, t0) + small * noise; empty = 0.0; continue; }
       highp float st = empty > 8.0 ? big : small;
       if (d > 0.0) {
@@ -99,12 +119,12 @@ void main() {
         highp float lt = step * (0.4 + 0.5 * noise);
         for (int j = 0; j < LIGHT; j++) {
           highp vec2 lx = xz + hzSun.xz * lt; highp float lh = h + hzSun.y * lt;
-          od += cloudAt(lx, lh, cov, min(fine, 0.3)) * step; step *= 1.75; lt += step;
+          od += cloudAt(lx, lh, column(lx, w, lod), j < 2 ? fine : 0.0, 0.0) * step; step *= 1.75; lt += step;
         }
         od *= cDeck.w;
         float hn = clamp((h - cDeck.x) / thick, 0.0, 1.0);
         // three octaves of ever softer scattering stand in for light bouncing many times inside
-        vec3 S = cSunCol * (min(ph0, 0.55) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 2.2;
+        vec3 S = cSunCol * (min(ph0, 1.2) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 2.2;
         S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.45 + 0.55 * (1.0 - d * 0.6));
         float a = 1.0 - exp(-d * cDeck.w * float(st));
         L += T * S * a; wd += t * T * a; wa += T * a; T *= 1.0 - a;
@@ -123,13 +143,14 @@ void main() {
     highp float tc = hzAlt < cShape.w ? ((gr.x > 0.0) ? -1.0 : ci.y) : ci.x;
     if (tc > 0.0 && tc < 500000.0) {
       highp vec2 p = cCam.xz + dir.xz * tc + cWind.xy * 2.0;
-      vec2 w = texture2D(tFlat, p / 90000.0).ra - 0.5;
-      highp vec2 q = vec2(p.x * 0.8 + p.y * 0.6, -p.x * 0.6 + p.y * 0.8);
-      float streak = texture2D(tFlat, vec2(q.x / 90000.0, q.y / 15000.0) + w * 0.05).b;
-      float hair = texture2D(tFlat, vec2(q.x / 40000.0, q.y / 4200.0) + w * 0.10).r;
-      float patchy = smoothstep(0.42, 0.72, texture2D(tFlat, p / 240000.0 + 0.6).r);
-      float ca = clamp(smoothstep(0.45, 1.0, streak) * (0.35 + 0.9 * hair) * patchy, 0.0, 1.0) * cShape.z;
-      ca *= (1.0 - smoothstep(200000.0, 500000.0, tc)) * (hzAlt > cShape.w ? 0.4 : 1.0);
+      // combed by the wind but bent twice over, so no line runs straight to the horizon
+      vec2 w1 = texture2D(tFlat, p / 170000.0 + 0.13).rb - vec2(0.5, 0.6), w2 = texture2D(tFlat, p / 52000.0 + 0.71).ra - 0.5;
+      highp vec2 k = p + w1 * 42000.0 + w2 * 9000.0;
+      highp vec2 q = vec2(k.x * 0.8 + k.y * 0.6, -k.x * 0.6 + k.y * 0.8);
+      float veil = texture2D(tFlat, vec2(q.x / 61000.0, q.y / 37000.0)).r, hair = texture2D(tFlat, vec2(q.x / 30000.0, q.y / 11000.0) + 0.4).r;
+      float patchy = smoothstep(0.50, 0.74, texture2D(tFlat, p / 210000.0 + 0.6 + w2 * 0.03).r + w1.x * 0.35);
+      float ca = smoothstep(0.42, 0.85, veil * 0.6 + hair * 0.5) * patchy * cShape.z;
+      ca *= (1.0 - 0.75 * smoothstep(30000.0, 130000.0, tc)) * (1.0 - smoothstep(200000.0, 420000.0, tc)) * (hzAlt > cShape.w ? 0.5 : 1.0);
       if (ca > 0.003) {
         vec3 S = cHighSun * (0.16 + hg(cs, 0.72) * 0.9) + cAmbTop * 0.5;
         vec3 add; vec3 thr = hzSegment(dir * tc, add);
@@ -178,7 +199,7 @@ void main() {
   float od = 0.0, thick = cDeck.y - cDeck.x; vec2 slope = sSun.xz / max(sSun.y, 0.06);
   for (int i = 0; i < 5; i++) {
     float h = cDeck.x + thick * (float(i) + 0.5) / 5.0; highp vec2 q = p + slope * h;
-    od += cloudAt(q, h, cover2D(q), 0.3) * thick / 5.0;
+    od += cloudAt(q, h, column(q, weather(q), 1.0), 0.0, 0.0) * thick / 5.0;
   }
   gl_FragColor = vec4(vec3(0.16 + 0.84 * exp(-od * cDeck.w * 0.22)), 1.0);
 }`;
@@ -217,7 +238,7 @@ export class Clouds {
       ...haze, tVol: { value: noise.vol }, tFlat: { value: noise.flat },
       cDeck: { value: new THREE.Vector4() }, cShape: { value: new THREE.Vector4() }, cWind: { value: new THREE.Vector3() },
       cCam: { value: new THREE.Vector3() }, cSunCol: { value: new THREE.Color() }, cHighSun: { value: new THREE.Color() },
-      cAmbTop: { value: new THREE.Color() }, cAmbLow: { value: new THREE.Color() }, cFrame: { value: 0 },
+      cAmbTop: { value: new THREE.Color() }, cAmbLow: { value: new THREE.Color() }, cFrame: { value: 0 }, cPix: { value: 0.002 },
       uCamWorld: { value: new THREE.Matrix4() }, uFarPlane: { value: 0 },
       sBox: { value: new THREE.Vector4(0, 0, 9000, 0) }, sSun: { value: new THREE.Vector3() },
     };
@@ -261,6 +282,7 @@ export class Clouds {
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.now.setSize(w, h); this.hist[0].setSize(w, h); this.hist[1].setSize(w, h); this.fresh = true; }
     const u = this.uniforms, ru = this.resolve.material.uniforms;
     u.uCamWorld!.value.copy(cam.matrixWorld); u.cCam!.value.copy(cam.position);
+    u.cPix!.value = 2 * (this.haze.hzProj!.value as THREE.Vector2).y / h;
     ru.uTexel!.value.set(1 / w, 1 / h);
     this.rot.copy(cam.matrixWorldInverse).setPosition(0, 0, 0);
     this.rot.premultiply(cam.projectionMatrix); // rays are camera-relative, so no big numbers reach the GPU

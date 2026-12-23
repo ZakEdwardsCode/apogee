@@ -9,12 +9,12 @@ import { autoQuality } from './quality';
 
 export { autoQuality };
 
-interface Tier { ratio: number; ao: 0 | 1 | 2; aoSamples: number; smaa: SMAAPreset | null; msaa: number; shafts: boolean; sharpen: boolean; floor: number }
+interface Tier { ratio: number; ao: 0 | 1 | 2; aoSamples: number; smaa: SMAAPreset | null; msaa: number; shafts: boolean; sharpen: boolean; floor: number; /** most pixels rendered, in millions, whatever the window */ mp: number }
 const TIERS: Record<Quality, Tier> = {
-  low: { ratio: 1, ao: 0, aoSamples: 0, smaa: SMAAPreset.LOW, msaa: 0, shafts: false, sharpen: false, floor: 0.55 },
-  medium: { ratio: 1, ao: 1, aoSamples: 8, smaa: SMAAPreset.MEDIUM, msaa: 0, shafts: false, sharpen: true, floor: 0.6 },
-  high: { ratio: 1.5, ao: 1, aoSamples: 16, smaa: SMAAPreset.HIGH, msaa: 0, shafts: true, sharpen: true, floor: 0.6 },
-  ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.7 },
+  low: { ratio: 1, ao: 0, aoSamples: 0, smaa: SMAAPreset.LOW, msaa: 0, shafts: false, sharpen: false, floor: 0.5, mp: 0.95 },
+  medium: { ratio: 1, ao: 1, aoSamples: 8, smaa: SMAAPreset.MEDIUM, msaa: 0, shafts: false, sharpen: true, floor: 0.5, mp: 1.5 },
+  high: { ratio: 1.5, ao: 1, aoSamples: 16, smaa: SMAAPreset.HIGH, msaa: 0, shafts: true, sharpen: true, floor: 0.55, mp: 3.7 },
+  ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.6, mp: 8.3 },
 };
 const FAR = 300000;
 
@@ -54,7 +54,7 @@ export class Engine implements IEngine {
   }
 
   setQuality(q: Quality): void {
-    this.quality = q; this.scale = 1;
+    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -129,7 +129,8 @@ export class Engine implements IEngine {
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
   }
   private applySize(): void {
-    const ratio = Math.min(window.devicePixelRatio || 1, TIERS[this.quality].ratio) * this.scale;
+    const t = TIERS[this.quality];
+    const ratio = Math.min(window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))) * this.scale;
     this.renderer.setPixelRatio(ratio);
     this.composer.setSize(this.w, this.h, false);
     this.renderer.setSize(this.w, this.h, !(this.renderer.domElement.style.width === '100%'));
@@ -182,16 +183,23 @@ export class Engine implements IEngine {
     cam.position.copy(this.keepPos); cam.quaternion.copy(this.keepQuat); cam.updateMatrixWorld(true);
   }
 
-  /** drop or raise the internal resolution to hold ~60 fps */
+  private seen = 0; private settled = 0;
+  /**
+   * Drop or raise the internal resolution to hold ~60 fps. For the first 8 s after a start or tier change it reacts within
+   * about a third of a second and jumps straight to the size the frame time calls for; after that it moves gently.
+   */
   private adapt(dt: number): void {
-    if (!this.dynamicResolution || dt <= 0 || dt >= 0.1) return;
-    this.ms += (dt * 1000 - this.ms) * 0.05; this.sinceScale += dt;
-    if (this.sinceScale < 1.5) return;
+    if (!this.dynamicResolution || dt <= 0 || dt > 1) return;
+    if (++this.seen < 4) return; // shader compilation, not frame rate
+    const eager = this.settled < 8; this.settled += dt; this.sinceScale += dt;
+    // one hitch may count for no more than twice the running average; a truly slow machine still gets there fast
+    this.ms += (Math.min(dt * 1000, this.ms * 2 + 4) - this.ms) * (eager ? 0.3 : 0.05);
+    if (this.sinceScale < (eager ? 0.3 : 1.5)) return;
     const floor = TIERS[this.quality].floor;
     let s = this.scale;
-    if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (this.ms > 28 ? 0.8 : 0.9));
+    if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (eager ? THREE.MathUtils.clamp(Math.sqrt(16 / this.ms), 0.6, 0.92) : this.ms > 28 ? 0.8 : 0.9));
     else if (this.ms < 17.2 && s < 1 && this.sinceScale > 6) s = Math.min(1, s * 1.08);
-    if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.applySize(); }
+    if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.ms = Math.min(this.ms, 19); this.applySize(); }
   }
 
   capture(width: number, height: number): string {

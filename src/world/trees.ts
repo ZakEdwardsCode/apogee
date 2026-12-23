@@ -60,7 +60,7 @@ export async function palmModel(bag: Bag): Promise<Model> {
   const mk = (m: THREE.Texture, tint: string, tr = .75, rough = .5) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.45), roughness: rough }), bag.sh, { sway: .035, up: .25, translucent: tr }));
   const leaf = mk(map, '#c4cfa8'), dead = mk(dmap, '#cfc3b0', .3), nut = propMaterial(bag.own(new THREE.MeshStandardMaterial({ color: '#7d8a35', roughness: .55 })), bag.sh, { sway: .035 }), far = imp ? mk(imp, '#ffffff', .3, .7) : leaf;
   // the trunk has to lean with the crown
-  const wood = bag.own(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: .95, color: '#d9c7ad' })); propMaterial(wood, bag.sh, { sway: .035 }); const out: Model = [];
+  const wood = bag.own(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: .95, color: new THREE.Color('#d9c7ad').multiplyScalar(1.6) })); propMaterial(wood, bag.sh, { sway: .035 }); const out: Model = [];
   ([[3, 8.4, 1.9, 3.7], [7, 10.6, 3.0, 3.9], [13, 6.2, .7, 3.4], [29, 9.4, -2.4, 3.8]] as const).forEach(([s, H, lean, R], i) => {
     const a = palm(s, H, lean, 24, 8, { dead: true, r: R }), c = palm(s, H, lean, 15, 3, { dead: false, r: R * 1.05 }), rad = (t: number) => .115 + .13 * Math.exp(-t * 9) + .035 * (1 - t);
     const nuts = mergeGeometries(Array.from({ length: 7 }, (_, k) => new THREE.IcosahedronGeometry(.13, 2).scale(1, 1.2, 1).translate(a.top.x + Math.cos(k * 1.1) * .24, a.top.y - .16 - (k % 3) * .11, a.top.z + Math.sin(k * 1.1) * .24)))!;

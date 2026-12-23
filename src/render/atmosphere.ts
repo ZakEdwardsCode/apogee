@@ -155,7 +155,9 @@ export class Atmosphere {
     });
   }
 
+  private seen = new THREE.Vector3(-1e9, 9, 0);
   setLook(r: THREE.WebGLRenderer, look: SiteLook): void {
+    this.seen.set(-1e9, 9, 0);
     this.look = look;
     const a = this.airUniforms, u = this.uniforms, km = look.radius / 1000;
     u.hzR!.value = look.radius; u.hzY0!.value = look.seaLevel;
@@ -182,6 +184,9 @@ export class Atmosphere {
 
   /** Refresh the sky for this camera height and sun height. Cheap: 256 x 384 texels. */
   updateView(r: THREE.WebGLRenderer, altitude: number, muSun: number, night: THREE.Vector3): void {
+    // standing still costs nothing: redraw only for a visible change of height or light
+    const k = this.seen; if (Math.abs(altitude - k.x) < 1 + k.x * 0.002 && Math.abs(muSun - k.y) < 2e-4 && Math.abs(night.z - k.z) < 1e-5) return;
+    k.set(altitude, muSun, night.z);
     const u = this.pView.material.uniforms;
     u.uAlt!.value = altitude; u.uMuS!.value = muSun; u.aNight!.value.copy(night);
     this.atlas.viewport.set(0, 0, HZ_W, HZ_ROWS * 2); this.atlas.scissor.set(0, 0, HZ_W, HZ_ROWS * 2);

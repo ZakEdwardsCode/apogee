@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import type { FrameCtx, IEnvironment, IVfx, Quality } from '../core/contracts';
 import { PROPELLANTS } from '../core/defaults';
+import { get } from '../core/store';
 import { SITES } from '../core/sites';
 import type { BodyState, DesignAnalysis, FlightEvent, LaunchConfig, RocketDesign, SimSnapshot, SiteId } from '../core/types';
 import { makeShards, makeWreck, type ShardSet } from '../rocket/fragments';
@@ -84,7 +85,7 @@ export class Vfx implements IVfx {
   private burnPath = 300;
 
   update(snap: SimSnapshot, ctx: FrameCtx, simDt: number): void {
-    const cam = ctx.camera, h = this.viewHeight || (typeof innerHeight === 'number' ? innerHeight : 720), w = this.viewWidth || h * cam.aspect; this.time += simDt; cam.updateMatrixWorld();
+    const cam = ctx.camera, h = this.viewHeight || (typeof innerHeight === 'number' ? innerHeight : 720), w = this.viewWidth || h * cam.aspect; this.time += simDt; cam.updateMatrixWorld(); const calm = (this.plume.calm = get().settings.reducedMotion);
     if (ctx.quality !== this.quality || this.puffs.size !== BUDGET[ctx.quality]) { this.quality = ctx.quality; this.puffs.setBudget(BUDGET[ctx.quality]); }
     const L = this.light; if (this.env) { L.sunDir.copy(this.env.sunDirection); L.sun.copy(this.env.sunLight.color).multiplyScalar(this.env.sunLight.intensity / Math.PI); }
     // particles already in the air move first; the ones born this frame are placed where they would be by its end
@@ -92,8 +93,8 @@ export class Vfx implements IVfx {
     if (this.design && this.layout) { this.thrust(snap, ctx, simDt, h); this.vapour(snap); this.syncBodies(snap, simDt); this.syncChutes(snap, simDt); this.tracePath(snap); }
     this.stepShards(simDt, snap); this.stepSmoulder(simDt, snap);
     // light of explosions
-    this.boomK *= Math.exp(-ctx.dt * 0 - simDt / this.boomTau); this.boom.intensity = this.boomK; if (this.boomK > L.fire.r * 40) { L.firePos.copy(this.boom.position); L.fire.copy(this.boom.color).multiplyScalar(Math.min(6, this.boomK * 0.02)); L.fireR = this.ringR * 0.8; }
-    this.flashK *= Math.exp(-simDt / 0.055); this.flash.visible = this.flashK > 0.01; (this.flash.material as THREE.ShaderMaterial).uniforms.uK.value = this.flashK;
+    this.boomK *= Math.exp(-ctx.dt * 0 - simDt / this.boomTau); this.boom.intensity = this.boomK * (calm ? 0.3 : 1); if (this.boomK > L.fire.r * 40) { L.firePos.copy(this.boom.position); L.fire.copy(this.boom.color).multiplyScalar(Math.min(6, this.boomK * 0.02)); L.fireR = this.ringR * 0.8; }
+    this.flashK *= Math.exp(-simDt / 0.055); this.flash.visible = this.flashK > 0.01; (this.flash.material as THREE.ShaderMaterial).uniforms.uK.value = this.flashK * (calm ? 0.25 : 1);
     this.ringT += simDt; const rk = this.ringT / 0.45; this.ring.visible = rk < 1; if (rk < 1) { this.ring.scale.setScalar(this.ringR * (0.5 + 9 * Math.pow(rk, 0.7))); (this.ring.material as THREE.ShaderMaterial).uniforms.uK.value = (1 - rk) * (1 - rk) * 0.55 * Math.min(1, snap.airDensity * 2); }
     for (const s of this.scorches) { s.k += (s.goal - s.k) * Math.min(1, simDt * 3); (s.m.material as THREE.ShaderMaterial).uniforms.k.value = s.k; }
     this.puffs.write(cam, L, h); const sh = THREE.MathUtils.clamp(simDt, 0.004, 0.03); this.sparks.write(cam, L, sh, h, simDt); this.grit.write(cam, L, sh * 0.7, h, simDt);

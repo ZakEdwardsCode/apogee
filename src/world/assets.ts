@@ -24,6 +24,8 @@ export function leafMaterial(m: THREE.MeshStandardMaterial, sh: Shared, o: LeafO
   });
   return propMaterial(m, sh, { sway: o.sway ?? .05 });
 }
+/** the scans are darker than the painted, sunlit things they stand for */
+const GAIN: Record<string, number> = { weathered_planks: 3, rough_wood: 2.1, wood_planks: 1.7, concrete_floor_worn_001: 4, concrete_pavement: 1.5, tree_bark_03: 1.4, corrugated_iron_02: 2.6 };
 export class Bag {
   private things: { dispose(): void }[] = []; private gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); private tl = new THREE.TextureLoader(); private mats = new Map<string, THREE.MeshStandardMaterial>();
   constructor(readonly sh: Shared) {}
@@ -45,7 +47,7 @@ export class Bag {
   async pbr(id: string, o: { tint?: THREE.ColorRepresentation; rough?: number; metal?: number; bump?: number; gain?: number } = {}): Promise<THREE.MeshStandardMaterial> {
     const key = id + JSON.stringify(o), e = this.mats.get(key); if (e) return e;
     const [map, normalMap, roughnessMap] = await Promise.all([this.texture(`tex/${id}_c.webp`, true, true), this.texture(`tex/${id}_n.webp`, false, true), this.texture(`tex/${id}_r.webp`, false, true)]);
-    const m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color: o.tint ?? '#fff', roughness: o.rough ?? 1, metalness: o.metal ?? 0 }); m.normalScale.setScalar(o.bump ?? 1); m.color.multiplyScalar(o.gain ?? 1); this.mats.set(key, m); return propMaterial(this.own(m), this.sh);
+    const m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color: o.tint ?? '#fff', roughness: o.rough ?? 1, metalness: o.metal ?? 0 }); m.normalScale.setScalar(o.bump ?? 1); m.color.multiplyScalar(o.gain ?? GAIN[id] ?? 1); this.mats.set(key, m); return propMaterial(this.own(m), this.sh);
   }
   paint(color: THREE.ColorRepresentation, rough = .45, metal = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
     const key = [color, rough, metal, JSON.stringify(extra)].join(), e = this.mats.get(key); if (e) return e; const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); this.mats.set(key, m); return propMaterial(this.own(m), this.sh);
