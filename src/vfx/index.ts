@@ -10,7 +10,7 @@ import { RocketModel } from '../rocket/model';
 import { ForceArrows } from './arrows';
 import { Chute } from './chute';
 import { Plume } from './plume';
-import { Puffs, type Ground, type Lighting } from './puffs';
+import { eddyGain, eddyX, eddyZ, Puffs, type Ground, type Lighting } from './puffs';
 import { Ribbon } from './ribbon';
 import { Sparks } from './sparks';
 
@@ -162,8 +162,8 @@ export class Vfx implements IVfx {
   private farTrail(dt: number, wind: readonly number[], cam: THREE.PerspectiveCamera, w: number, h: number) {
     const F = this.far, pk = h / (2 * Math.tan((cam.fov * Math.PI) / 360)), e = cam.matrixWorld.elements, L = this.light, lr = 0.86 * (L.sun.r * 0.95 + L.sky.r * 0.9), lg = 0.86 * (L.sun.g * 0.95 + L.sky.g * 0.9), lb = 0.86 * (L.sun.b * 0.95 + L.sky.b * 0.9);
     for (let i = 0; i < F.n; i++) {
-      const a = this.time - this.farMeta[i * 3], y = this.farWorld[i * 3 + 1], sh = Math.min(2.2, Math.pow(Math.max(y, 0.6) / 10, 0.16)), T = Math.min(1, a * 0.35) * 0.5;
-      this.farWorld[i * 3] += (wind[0] * sh + T * (Math.sin(y * 0.011 - a * 0.12) + 0.4 * Math.sin(y * 0.031 + a * 0.24))) * dt; this.farWorld[i * 3 + 2] += (wind[2] * sh + T * (Math.sin(y * 0.013 + a * 0.12 + 2) + 0.4 * Math.cos(y * 0.027 - a * 0.2))) * dt;
+      const a = this.time - this.farMeta[i * 3], y = this.farWorld[i * 3 + 1], sh = Math.min(2.2, Math.pow(Math.max(y, 0.6) / 10, 0.16)), T = eddyGain(a, wind), t = a * 0.12, wx = this.farWorld[i * 3] + this.origin.x, wz = this.farWorld[i * 3 + 2] + this.origin.z, wy = y + this.origin.y;
+      this.farWorld[i * 3] += (wind[0] * sh + T * eddyX(wy, wz, t)) * dt; this.farWorld[i * 3 + 2] += (wind[2] * sh + T * eddyZ(wy, wx, t)) * dt;
       const r = this.farMeta[i * 3 + 1] * (1 - 0.8 * Math.exp(-a / 0.55)) + this.farMeta[i * 3 + 1] * 0.3 * Math.sqrt(a), px = this.farWorld[i * 3] + this.origin.x - e[12], py = y + this.origin.y - e[13], pz = this.farWorld[i * 3 + 2] + this.origin.z - e[14], pix = (r * pk) / Math.max(1, Math.hypot(px, py, pz));
       const near = 1 - THREE.MathUtils.smoothstep(pix, 1.2, 4), fade = Math.exp(-a / 95) * this.farMeta[i * 3 + 2];
       for (let k = 0; k < 3; k++) F.pos[i * 3 + k] = this.farWorld[i * 3 + k]; F.wid[i] = r * 1.1; F.col[i * 4] = lr; F.col[i * 4 + 1] = lg; F.col[i * 4 + 2] = lb; F.col[i * 4 + 3] = near * fade * Math.min(1, 0.85 + pix * 0.15);

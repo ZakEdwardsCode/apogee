@@ -45,6 +45,7 @@ export function patchShadowChunk(): void {
 
 const RATIO = 7, DEPTH = 1600;
 
+const ORIGIN = new THREE.Vector3();
 export class SunShadow {
   readonly focus = new THREE.Vector3();
   private r0 = 14; private count = 3;
@@ -80,7 +81,7 @@ export class SunShadow {
   private fit(): void {
     const l = this.toLight, size = this.light.shadow.mapSize.x;
     const up = Math.abs(l.y) > 0.99 ? this.c.set(0, 0, 1) : this.c.set(0, 1, 0);
-    this.m.lookAt(l, new THREE.Vector3(), up);   // camera looks down -Z, i.e. away from the sun
+    this.m.lookAt(l, ORIGIN, up);   // camera looks down -Z, i.e. away from the sun
     this.inv.copy(this.m).invert();
     // hold the shared centre on the middle cascade's texel grid: nothing crawls as you walk
     const texel = (2 * this.r0 * RATIO) / size;

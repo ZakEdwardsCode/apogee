@@ -39,7 +39,7 @@ function crossed(H: number, W: number, levels: number[], uv: [number, number, nu
 }
 export async function firModel(bag: Bag): Promise<Model> {
   const [branch, bark, imp] = await Promise.all([bag.texture('sprites/fir_branch.webp', true), bag.pbr('pine_bark', { tint: '#b9a596' }), bag.texture('sprites/fir_far.webp', true).catch(() => null)]);
-  const mk = (map: THREE.Texture, tint: string, sway: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: tint, roughness: .82 }), bag.sh, { sway, up: .15, translucent: .35 }));
+  const mk = (map: THREE.Texture, tint: string, sway: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.5), roughness: .82 }), bag.sh, { sway, up: .15, translucent: .35 }));
   const leaf = mk(branch, '#c8e0a8', .012), far = imp ? mk(imp, '#ffffff', .012) : leaf, out: Model = [];
   ([[11, 13.5, 3.1, 0], [23, 17.5, 3.5, .15], [37, 9.2, 2.5, .05], [51, 15, 2.9, .75]] as const).forEach(([s, H, R, rg], i) => {
     const trunk = (sd: number) => bag.own(tube([V(0, -.6, 0), V(0, .25, 0), V(.04, H * .4, .03), V(0, H * .97, 0)], t => H * .0165 * (t < .05 ? 1.5 : 1.08 - t), sd, .9, .8));
@@ -57,7 +57,7 @@ function palm(seed: number, H: number, lean: number, fr: number, seg: number, o:
 }
 export async function palmModel(bag: Bag): Promise<Model> {
   const [map, dmap, bark, imp] = await Promise.all([bag.texture('sprites/palm_frond.webp', true), bag.texture('sprites/palm_dead.webp', true), bag.pbr('tree_bark_03', { tint: '#e2d2bb' }), bag.texture('sprites/palm_far.webp', true).catch(() => null)]);
-  const mk = (m: THREE.Texture, tint: string, tr = .75, rough = .5) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: tint, roughness: rough }), bag.sh, { sway: .035, up: .25, translucent: tr }));
+  const mk = (m: THREE.Texture, tint: string, tr = .75, rough = .5) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.45), roughness: rough }), bag.sh, { sway: .035, up: .25, translucent: tr }));
   const leaf = mk(map, '#c4cfa8'), dead = mk(dmap, '#cfc3b0', .3), nut = propMaterial(bag.own(new THREE.MeshStandardMaterial({ color: '#7d8a35', roughness: .55 })), bag.sh, { sway: .035 }), far = imp ? mk(imp, '#ffffff', .3, .7) : leaf;
   // the trunk has to lean with the crown
   const wood = bag.own(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: .95, color: '#d9c7ad' })); propMaterial(wood, bag.sh, { sway: .035 }); const out: Model = [];

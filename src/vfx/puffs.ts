@@ -27,6 +27,11 @@ export class PuffTemplate {
   mode: 0 | 1 = 0;
 }
 
+/** the slow swirl every puff shares; the far-away ribbon follows it too, so the two never drift apart */
+export const eddyGain = (age: number, wind: readonly number[]): number => Math.min(1, age * 0.35) * (0.22 + 0.10 * Math.hypot(wind[0], wind[2]));
+export const eddyX = (y: number, z: number, t: number): number => Math.sin(y * 0.11 + t * 2 + z * 0.07) + 0.6 * Math.sin(y * 0.037 - t);
+export const eddyZ = (y: number, x: number, t: number): number => Math.cos(y * 0.093 - t * 1.7 + x * 0.06) + 0.6 * Math.sin(y * 0.043 + t + 2);
+
 export class Puffs {
   readonly mesh: THREE.Mesh; readonly t = new PuffTemplate();
   private d: Float64Array; private gy: Float32Array; private head = 0; private hi = 0;
@@ -130,8 +135,8 @@ export class Puffs {
       }
       const h = d[k + Y] - y0, sh = Math.min(2.2, Math.pow(Math.max(h, 0.6) / 10, 0.16)), q = Math.exp(-d[k + DRAG] * dt), se = d[k + SEED] * 6.283;
       // eddies: neighbouring puffs feel nearly the same push, so the trail bends into curls instead of fraying
-      const T = Math.min(1, age * 0.35) * (0.22 + 0.10 * Math.hypot(wind[0], wind[2])), t = age * 0.12, hy = d[k + Y];
-      const ex = Math.sin(hy * 0.11 + t * 2 + d[k + Z] * 0.07) + 0.6 * Math.sin(hy * 0.037 - t) + 0.35 * Math.sin(hy * 0.6 + se), ez = Math.cos(hy * 0.093 - t * 1.7 + d[k] * 0.06) + 0.6 * Math.sin(hy * 0.043 + t + 2) + 0.35 * Math.cos(hy * 0.55 + se);
+      const T = eddyGain(age, wind), t = age * 0.12, hy = d[k + Y];
+      const ex = eddyX(hy, d[k + Z], t) + 0.35 * Math.sin(hy * 0.6 + se), ez = eddyZ(hy, d[k], t) + 0.35 * Math.cos(hy * 0.55 + se);
       const tx = wind[0] * sh + ex * T, tz = wind[2] * sh + ez * T, ty = d[k + BUOY] * Math.exp(-age * 0.22) + 0.3 * T * Math.sin(se + age * 0.5);
       d[k + VX] = tx + (d[k + VX] - tx) * q; d[k + VZ] = tz + (d[k + VZ] - tz) * q; d[k + VY] = ty + (d[k + VY] - ty) * q;
       d[k] += d[k + VX] * dt; d[k + Y] += d[k + VY] * dt; d[k + Z] += d[k + VZ] * dt;

@@ -36,7 +36,7 @@ async function gabled(bag: Bag, o: { w: number; d: number; wall: number; rise: n
   return k.build('hut');
 }
 export async function coastHut(bag: Bag): Promise<Building> {
-  const [planks, trim, roof] = await Promise.all([bag.pbr('white_planks_clean', { tint: '#25b7c4', rough: .7 }), bag.pbr('weathered_planks', { tint: '#fff6ea', rough: .7 }), bag.pbr('corrugated_iron_02', { tint: '#ff7a5c', rough: .55 })]); const white = bag.paint('#fbf8f0', .5); void trim;
+  const [planks, trim, roof] = await Promise.all([bag.pbr('white_planks_clean', { tint: '#25b7c4', rough: .7, gain: 1.35 }), bag.pbr('weathered_planks', { tint: '#fff6ea', rough: .7 }), bag.pbr('corrugated_iron_02', { tint: '#ff7a5c', rough: .55, gain: 2.6 })]); const white = bag.paint('#fbf8f0', .5); void trim;
   const g = await gabled(bag, { w: 4.6, d: 3.4, wall: 2.35, rise: 1.05, eave: .45, planks, trim: white, roof, roofUv: 1.1, door: bag.paint('#ffc61a', .5), shutter: bag.paint('#ffffff', .5), floor: .55, porch: true, sign: ['PELICAN KEY', 'Launch hut', '#ffffff', '#14213d'], board: .165 });
   // surfboard and lifebuoy
   const k = new Kit(bag), ring = new THREE.TorusGeometry(.30, .075, 16, 40); k.add(bag.paint('#ff5a1f', .55), ring, at(1.95, 1.35, 1.78)); const sb = new THREE.SphereGeometry(1, 32, 16).scale(.27, 1.12, .035); k.add(bag.paint('#fff4dc', .25), sb, at(-2.52, 1.62, .9, 0, 0, -.12)); k.add(bag.paint('#e5295f', .25), new THREE.SphereGeometry(1, 32, 16).scale(.06, 1.09, .038), at(-2.52, 1.62, .9, 0, 0, -.12)); g.add(k.build('extras')); return { group: g, hx: 2.45, hz: 1.85, h: 4 };

@@ -1,0 +1,26 @@
+{
+ "note": "Public-domain US-government imagery, cropped, resampled and converted to WebP by dev/render-bake.mjs. Noise, clouds, waves and stars are generated at run time.",
+ "assets": [
+  {
+   "id": "BlueMarble_NextGeneration, BlueMarble_ShadedRelief, VIIRS_SNPP_CorrectedReflectance_TrueColor (2023-04-10)",
+   "file": "coast_*.webp, desert_*.webp, alpine_*.webp, earth_globe.webp",
+   "author": "NASA EOSDIS Global Imagery Browse Services (GIBS)",
+   "licence": "US government work, public domain (not CC0)",
+   "url": "https://earthdata.nasa.gov/gibs"
+  },
+  {
+   "id": "MDIM21_color",
+   "file": "mars_near.webp, mars_far.webp",
+   "author": "USGS Astrogeology Science Center / NASA Viking",
+   "licence": "US government work, public domain (not CC0)",
+   "url": "https://planetarymaps.usgs.gov/"
+  },
+  {
+   "id": "LROC_WAC",
+   "file": "moon_near.webp, moon_far.webp",
+   "author": "NASA/GSFC/Arizona State University, served by USGS Astrogeology",
+   "licence": "US government work, public domain (not CC0)",
+   "url": "https://planetarymaps.usgs.gov/"
+  }
+ ]
+}

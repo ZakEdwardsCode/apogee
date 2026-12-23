@@ -26,8 +26,9 @@ export class FlightRun {
     this.fleet = new Fleet(model, parent, design, analysis, dress); vfx.clear(); vfx.begin(design, analysis, launch, groundAt); this.fleet.sync(sim.snapshot);
   }
   get snap(): SimSnapshot { return this.sim.snapshot; }
+  /** steps and moves; the smoke is drawn relative to the camera, so the stage updates it once the camera has settled */
   update(ctx: FrameCtx, warp: number): FlightEvent[] {
-    const dt = ctx.dt * warp; let ev: FlightEvent[] = []; if (!this.sim.done && dt > 0) ev = this.sim.step(dt); this.fleet.sync(this.snap); for (const e of ev) this.vfx.onEvent(e, this.snap); this.vfx.update(this.snap, ctx, dt); return ev;
+    const dt = ctx.dt * warp; let ev: FlightEvent[] = []; if (!this.sim.done && dt > 0) ev = this.sim.step(dt); this.fleet.sync(this.snap); for (const e of ev) this.vfx.onEvent(e, this.snap); return ev;
   }
   /** straight to the end, same physics */
   skip(): FlightEvent[] { const n = this.sim.events.length; this.sim.finish(); this.vfx.clear(); this.fleet.sync(this.snap); return this.sim.events.slice(n); }

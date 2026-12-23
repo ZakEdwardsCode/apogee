@@ -56,13 +56,13 @@ export class Director {
   }
   private auto(dt: number, s: SimSnapshot, warp: number): void {
     this.hold -= dt; const L = this.s.length;
-    if (this.current === 'pad' && s.altitude > Math.max(18, L * 9) && this.hold < 0) this.cue('chase', 4, 1);
+    if (this.current === 'pad' && s.altitude > Math.max(18, L * 9) && (this.hold < 0 || s.speed > 25)) this.cue('chase', 3.2, 5);
     if (this.current === 'onboard' && this.hold < 0) this.cue('chase', 4, 1);
     if (this.current === 'wide' && this.hold < 0) this.cue('chase', 3, 1);
     if (this.current === 'tracking' && this.hold < 0 && (s.phase === 'coast' || s.phase === 'boost')) this.cue('chase', 5, 1);
     const down = s.phase === 'descent' && s.verticalSpeed < -1 && s.heightAboveGround / Math.max(1, -s.verticalSpeed) < 7 * Math.max(1, Math.min(warp, 3));
     if (down && this.current !== 'landing') this.cue('landing', 8, 6);
-    const q = this.queue; if (q && (this.hold <= 0 || q.pri > this.pri) && (this.held > 1.3 || q.pri >= 5)) { this.queue = null; this.hold = q.hold; this.pri = q.pri; this.go(q.cam); } else if (this.hold < -1) this.pri = 0;
+    const q = this.queue; if (q && (this.hold <= 0 || q.pri > this.pri) && (this.held > 1.3 || q.pri >= 5 && this.held > 0.4)) { this.queue = null; this.hold = q.hold; this.pri = q.pri; this.go(q.cam); } else if (this.hold < -1) this.pri = 0;
   }
   /** a ground camera near where it will come down */
   private pickSpot(): void {

@@ -69,10 +69,10 @@ export class Cover {
       let fs = sh.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit, vH, vRnd, vUp; varying vec3 vTint;');
       if (s.blade) fs = fs.replace('#include <map_fragment>', /* glsl */ `
           vec3 g = vTint * (0.72 + 0.5 * vRnd); g = mix(g, g * vec3(1.35, 1.22, 0.62), smoothstep(0.35, 1.0, vH) * (0.35 + 0.5 * vRnd)); if (vRnd > 0.93) g = mix(g, vec3(0.42, 0.34, 0.16), 0.6);
-          diffuseColor.rgb = g * mix(0.34, 1.32, smoothstep(0.0, 0.75, vH));`)
-        .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal * faceDirection, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.62));')
+          diffuseColor.rgb = g * mix(0.42, 1.38, smoothstep(0.0, 0.7, vH));`)
+        .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.74));')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n { float b = max(0.0, dot(normalize(vViewPosition), -directionalLights[0].direction)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.2, 1.15, 0.45) * directionalLights[0].color * wLit * (0.12 + 0.75 * b * b * b * b) * smoothstep(0.1, 0.9, vH) * 0.55 * RECIPROCAL_PI; }\n#endif`)
-        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.45, 1.0, vH); reflectedLight.indirectSpecular *= vH * 0.5;');
+        .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.55, 1.0, vH); reflectedLight.indirectSpecular *= vH * 0.5;');
       else if (s.tint) fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n{ float lm = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = mix(diffuseColor.rgb, vTint * lm * 3.0, 0.75) * (0.8 + 0.4 * vRnd); }');
       sh.fragmentShader = fs; sunPatch(sh, 'vLit');
     });

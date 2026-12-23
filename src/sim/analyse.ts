@@ -3,7 +3,7 @@ import { MATERIALS } from '../core/defaults';
 import { SITES } from '../core/sites';
 import type { DesignAnalysis, DesignWarning, FlightOutcome, LaunchConfig, MotorCurve, PartRef, RocketDesign, StageAnalysis } from '../core/types';
 import { airInto, escapeSpeed, gravityOf, makeAir, Wind } from './atmosphere';
-import { dragStep, Flight, fmtHeight, HARD_LANDING, RAIL_STANDOFF, SOFT_LANDING } from './flight';
+import { type Climb, dragStep, Flight, fmtHeight, launchRng, misalignment, HARD_LANDING, RAIL_STANDOFF, SOFT_LANDING } from './flight';
 import { type MotorRun, runMotor, SEPARATION_RATIO, curveIndex, thrustAt } from './motor';
 import { clamp, fin, G0, lerp, railDirection } from './vec';
 import { chuteCdS, chuteRipQ, clusterCount, clusterRadius, flutterSpeed, type MassState, Vehicle } from './vehicle';
@@ -13,7 +13,7 @@ const f0 = (x: number): string => x.toFixed(0), f1 = (x: number): string => x.to
 
 interface Flown {
   apogee: number; maxSpeed: number; maxMach: number; maxAccel: number; maxQ: number; maxG: number; timeToApogee: number; flightTime: number; landingSpeed: number; drift: number; outcome: FlightOutcome;
-  railExit: number; flutterRatio: number; flutterStage: number; ignitionAlt: number[]; ripped: ('drogue' | 'main')[]; ripSpeed: number; mainSpeed: number; tumbledStage: number /* -1 = kept pointing forwards */; crushed: boolean;
+  railExit: number; flutterRatio: number; flutterStage: number; ignitionAlt: number[]; ripped: ('drogue' | 'main')[]; ripSpeed: number; mainSpeed: number; tumbledStage: number /* -1 = kept pointing forwards */; tippy: number /* how near the thrust line came to pushing the nose past what the fins can hold; 1 = lost */; tumbleSpeed: number; tumbleAlt: number; crushed: boolean;
 }
 
 /** Point-mass flight whose nose follows the airflow with a lag set by its own stability. Same air, motor, drag and wind as the 6-DOF. */
@@ -22,10 +22,11 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
   const air = makeAir(), ms: MassState = { m: 1, cg: 0, It: 1, Ia: 1 }, wind = new Wind({ ...L, weather: { ...L.weather, gust: 0 } });
   const count = d.stages.map(clusterCount), left = runs.map((r, i) => r.curve.propellantMass * count[i]);
   const rail = railDirection(clamp(fin(L.tilt), 0, 1.4), fin(L.azimuth)), u = [...rail], railLen = max(0.05, fin(L.railLength, 1));
-  const o: Flown = { apogee: 0, maxSpeed: 0, maxMach: 0, maxAccel: 0, maxQ: 0, maxG: 0, timeToApogee: 0, flightTime: 0, landingSpeed: 0, drift: 0, outcome: 'crashed', railExit: 0, flutterRatio: 0, flutterStage: 0, ignitionAlt: [0], ripped: [], ripSpeed: 0, mainSpeed: 0, tumbledStage: -1, crushed: false };
+  const o: Flown = { apogee: 0, maxSpeed: 0, maxMach: 0, maxAccel: 0, maxQ: 0, maxG: 0, timeToApogee: 0, flightTime: 0, landingSpeed: 0, drift: 0, outcome: 'crashed', railExit: 0, flutterRatio: 0, flutterStage: 0, ignitionAlt: [0], ripped: [], ripSpeed: 0, mainSpeed: 0, tumbledStage: -1, tippy: 0, tumbleSpeed: 0, tumbleAlt: 0, crushed: false };
   const r = [rail[0] * RAIL_STANDOFF, y0 + rail[1] * RAIL_STANDOFF, rail[2] * RAIL_STANDOFF], v = [0, 0, 0], yStart = r[1];
   const tvc = d.control.type === 'tvc', hold = tvc || !site.atmosphere, wallA = (V: Vehicle) => 2 * PI * V.wallR * V.wall;
   const ks = vehs.map((V) => V.fins.map((f) => flutterSpeed(f.design, { pressure: 1, sound: 1 })));       // scales with a / sqrt(p)
+  const mis = hypot(...misalignment(launchRng(L))); let lean = 0, leanRate = 0;
   let stage = 0, t = 0, ign = 0, burning = true, onRail = true, s = 0, sepT = Infinity, hint = 0, growth = 0, dead = false, apT = Infinity, steps = 0, broke: FlightOutcome | null = null, hBoost = 0.01;
   const setBoost = (): void => { hBoost = clamp(runs[stage].curve.burnTime / 120, 0.002, 0.08); };
   setBoost();
@@ -72,6 +73,15 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
         if (load / (PI * veh.wallR ** 2 * veh.wall) > min(mat.yield, (0.25 * mat.E * veh.wall) / veh.wallR)) { broke ??= 'shredded'; dead = true; }
       }
     }
+    if (site.atmosphere && !tvc && sm > 0 && o.tippy < 1) {
+      // thrust a hair off centre against the fins' grip, as a swing about its balance point
+      const cna = veh.cnAlpha() * sm * veh.refD, grip = (q * veh.Aref * cna) / ms.It, wn = sqrt(max(grip, 1e-9)), rest = (T * mis * ms.cg) / ms.It / max(grip, 1e-9);
+      const x = lean - rest, c = Math.cos(wn * h), sn = Math.sin(wn * h);
+      lean = rest + x * c + (leanRate / wn) * sn; leanRate = (leanRate * c - x * wn * sn) * exp(-0.05 * wn * h);
+      // sideways flow over the tube pulls the centre of pressure forward, so the grip fades as the angle grows
+      let lose = ((1.15 * veh.plan) / veh.Aref) * (veh.planY - ms.cg); for (const f of veh.fins) lose += ((0.6 * f.g.n * f.g.area) / veh.Aref) * (f.rootLE - f.g.macLE - f.g.mac / 2 - ms.cg);
+      if (q > 20) o.tippy = max(o.tippy, abs(lean) / min(0.24, lose > 0 ? cna / lose : 1));
+    }
     // nose follows the relative wind
     if (o.tumbledStage >= 0 && !hold) { const a = 5 * t, px = Math.cos(a), pz = Math.sin(a); u[0] = px; u[1] = 0.2; u[2] = pz; }
     else if (hold ? tvc && T > 0 : V > 0.5) {
@@ -99,11 +109,19 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
     if (apT < Infinity) break;
     if (r[1] <= y0) { o.landingSpeed = sp; o.flightTime = t; o.drift = hypot(r[0], r[2]); o.outcome = broke ?? (sp <= SOFT_LANDING ? 'landed' : sp <= HARD_LANDING ? 'hardLanding' : 'crashed'); return o; }
   }
-  /* ----- the way down ----- */
-  const rec = d.recovery, m = ms.m, veh = vehs[stage]; let cds = 0, infl = 1, D = 0, drogue = false, main = false;
+  descend(d, L, o, r, v, t, ms.m, vehs[stage], steps);
+  o.outcome = broke ?? o.outcome;
+  return o;
+}
+
+/** from just past the motors' last work to the ground: finishes any climb left, then chutes. Fills in the landing half of `o` */
+function descend(d: RocketDesign, L: LaunchConfig, o: Flown, r: number[], v: number[], t: number, m: number, veh: Vehicle, steps: number, tumbling = 0, chutes = true): void {
+  const site = SITES[L.site], dT = fin(L.weather.temperature), y0 = fin(L.position[1]), air = makeAir(), wind = new Wind({ ...L, weather: { ...L.weather, gust: 0 } });
+  const rec = chutes ? d.recovery : { ...d.recovery, main: null, drogue: null }; let apT = v[1] < 0 ? t : Infinity; let cds = 0, infl = 1, D = 0, drogue = false, main = false;
   while (steps++ < 90000) {
     const hag = r[1] - y0; airInto(site, r[1], dT, air); wind.mean(max(0, hag), wind.v); const w = wind.v;
     const rx = v[0] - w[0], rz = v[2] - w[2]; let ry = v[1]; const V = hypot(rx, ry, rz), q = 0.5 * air.density * V * V;
+    if (apT === Infinity) { const alt = r[1] - y0; if (alt > o.apogee) { o.apogee = alt; o.timeToApogee = t; } if (v[1] < 0) apT = t; }
     if (t >= apT + max(0, fin(rec.drogueDelay))) {
       if (rec.main && !main && hag <= max(0, fin(rec.mainAltitude))) { main = true; cds = chuteCdS(rec.main); D = max(0.01, fin(rec.main.diameter)); infl = 0; o.mainSpeed = V; }
       else if (rec.drogue && !drogue && !main) { drogue = true; cds = chuteCdS(rec.drogue); D = max(0.01, fin(rec.drogue.diameter)); infl = 0; }
@@ -112,7 +130,7 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
     if (cds > 0 && infl < 1 && air.density > 1e-6) infl = min(1, infl + (V / 8 / D) * h);
     if (cds > 0 && infl > 0.25 && q > chuteRipQ(D)) { o.ripped.push(main ? 'main' : 'drogue'); o.ripSpeed = V; cds = 0; }
     const Ma = air.density > 0 ? V / air.sound : 0; veh.setMach(min(Ma, 20));
-    const body = cds > 0 ? veh.Aref * 0.5 * (0.8 + 0.2 * veh.plan / veh.Aref) : air.density > 0 ? veh.Aref * veh.cd(Ma, (air.density * V) / air.viscosity, false) : 0;
+    const body = cds > 0 ? veh.Aref * 0.5 * (0.8 + 0.2 * veh.plan / veh.Aref) : air.density > 0 ? tumbling || veh.Aref * veh.cd(Ma, (air.density * V) / air.viscosity, false) : 0;
     const g = gravityOf(site, r[1]), vh2 = v[0] * v[0] + v[2] * v[2]; ry -= (g - vh2 / (site.radius + r[1])) * h;
     const f = dragStep((0.5 * air.density * (cds * infl * infl + body)) / m, hypot(rx, ry, rz), h);
     v[0] = rx * f + w[0]; v[1] = ry * f; v[2] = rz * f + w[2];
@@ -121,8 +139,7 @@ function fly(d: RocketDesign, L: LaunchConfig, runs: MotorRun[], vehs: Vehicle[]
     if (r[1] <= y0 || t > 6 * 3600) break;
   }
   const slow = cds > 0 && infl > 0.3; o.landingSpeed = slow ? abs(v[1]) : hypot(v[0], v[1], v[2]); o.flightTime = t; o.drift = hypot(r[0], r[2]);
-  o.outcome = broke ?? (o.flutterRatio > 1.02 ? 'shredded' : t > 6 * 3600 ? 'escaped' : o.landingSpeed <= SOFT_LANDING ? 'landed' : o.landingSpeed <= HARD_LANDING ? 'hardLanding' : 'crashed');
-  return o;
+  o.outcome = (o.flutterRatio > 1.02 ? 'shredded' : t > 6 * 3600 ? 'escaped' : o.landingSpeed <= SOFT_LANDING ? 'landed' : o.landingSpeed <= HARD_LANDING ? 'hardLanding' : 'crashed');
 }
 
 const MACHS = [0.05, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7, 0.75, 0.8, 0.85, 0.9, 0.95, 1, 1.05, 1.1, 1.15, 1.2, 1.3, 1.4, 1.5, 1.75, 2, 2.5, 3, 3.5, 4, 5];
@@ -154,16 +171,15 @@ export function analyseDesign(d: RocketDesign, L: LaunchConfig): DesignAnalysis 
 
   let P = { apogee: F.apogee, maxSpeed: F.maxSpeed, maxMach: F.maxMach, maxAccel: F.maxAccel, maxQ: F.maxQ, timeToApogee: F.timeToApogee, flightTime: F.flightTime, landingSpeed: F.landingSpeed, drift: F.drift, outcome: F.outcome };
   let railExit = F.railExit;
-  // an unstable or uncontrolled rocket has no tidy path to approximate, so give it a short run of the real engine
-  const loose = d.control.type !== 'tvc' && F.outcome !== 'padFailure' && (!site.atmosphere || F.tumbledStage === 0);
+  // a rocket that swaps ends, or might, has no tidy path to approximate: fly its climb with the real engine
+  const loose = F.outcome !== 'padFailure' && (d.control.type === 'tvc' ? F.tumbledStage >= 0 : !site.atmosphere || F.tumbledStage >= 0 || F.tippy > TIPPY);
   if (loose || F.outcome === 'motorBurst') {
-    const r = tryReal(d, L);
-    railExit = r.rail || railExit;
-    if (r.p) P = r.p;
-    else {
-      const down = F.ripped.length || !(F.landingSpeed <= HARD_LANDING) || !r.alive ? 'crashed' : F.landingSpeed <= SOFT_LANDING ? 'landed' : 'hardLanding', k = r.apogee / max(1, F.apogee);
-      P = { ...P, apogee: r.apogee, maxSpeed: r.maxSpeed, maxMach: r.maxMach, maxQ: r.maxQ, maxAccel: r.maxAccel, timeToApogee: r.time, flightTime: r.time + (F.flightTime - F.timeToApogee) * min(1, k), drift: F.drift * min(1, k), outcome: r.outcome ?? down };
-    }
+    const c = new Flight(d, L, () => L.position[1], true).climb(WORK), S = c.sum;
+    railExit = S.railExitVelocity || railExit; F.tumbledStage = c.tumbledStage; F.tumbleSpeed = c.tumbleSpeed; F.tumbleAlt = c.tumbleAlt;
+    Object.assign(F, { apogee: S.apogee, maxSpeed: S.maxSpeed, maxMach: S.maxMach, maxAccel: S.maxAccel, maxQ: S.maxQ, timeToApogee: S.timeToApogee });
+    if (c.finished) Object.assign(F, { flightTime: S.flightTime, landingSpeed: S.landingSpeed, drift: S.drift, outcome: S.outcome });
+    else finishOnPaper(d, L, F, c);
+    P = { apogee: F.apogee, maxSpeed: F.maxSpeed, maxMach: F.maxMach, maxAccel: F.maxAccel, maxQ: F.maxQ, timeToApogee: F.timeToApogee, flightTime: F.flightTime, landingSpeed: F.landingSpeed, drift: F.drift, outcome: F.outcome };
   }
   const items = full.massItems();
   const A: DesignAnalysis = {
@@ -178,22 +194,14 @@ function initialThrust(c: MotorCurve): number {
   let m = 0; for (let i = 0; i < c.t.length; i++) { if (c.t[i] > max(0.12, c.burnTime * 0.1) && i > 6) break; m = max(m, c.thrust[i]); }
   return m;
 }
-/** the true 6-DOF as far as its first apogee, a break-up, or 8 s, whichever comes first */
-function tryReal(d: RocketDesign, L: LaunchConfig) {
-  const f = new Flight(d, L, () => L.position[1], true), s = f.snapshot; let maxQ = 0, maxSpeed = 0, maxMach = 0, maxAccel = 0, apogee = 0, time = 0;
-  while (!f.done && s.t < 8 && s.phase !== 'descent' && s.phase !== 'landed' && s.phase !== 'destroyed') {
-    f.step(0.05); maxQ = max(maxQ, s.dynamicPressure); maxSpeed = max(maxSpeed, s.speed); maxMach = max(maxMach, s.mach); maxAccel = max(maxAccel, s.acceleration);
-    if (s.altitude > apogee) { apogee = s.altitude; time = s.t; }
-  }
-  const alive = s.phase !== 'destroyed', rail = f.events.find((e) => e.type === 'railExit')?.speed ?? 0, burst = f.events.some((e) => e.type === 'motorBurst');
-  const broke = f.events.some((e) => e.type === 'breakup');
-  const air = 0.5 * s.airDensity * s.cd * (PI / 4) * d.stages[0].body.diameter ** 2 * (alive ? 1 : 6);                      // still climbing: coast the rest of the way on paper
-  if (s.phase === 'coast' || s.phase === 'boost' || !alive) { const vs = max(0, s.verticalSpeed); const g = max(0.1, s.g), k = air / max(0.05, s.mass); apogee = s.altitude + (k > 1e-9 ? Math.log(1 + (k * vs * vs) / g) / (2 * k) : (vs * vs) / (2 * g)); time = s.t + vs / g; }
-  const S = f.done ? f.finish() : null;
-  return {
-    p: S ? { apogee: S.apogee, maxSpeed: S.maxSpeed, maxMach: S.maxMach, maxAccel: S.maxAccel, maxQ: S.maxQ, timeToApogee: S.timeToApogee, flightTime: S.flightTime, landingSpeed: S.landingSpeed, drift: S.drift, outcome: S.outcome } : null,
-    apogee: max(0, apogee), time, maxQ, maxSpeed, maxMach, maxAccel, alive, rail, outcome: (burst ? 'motorBurst' : broke ? 'shredded' : null) as FlightOutcome | null,
-  };
+/** share of the losing angle at which the quick model stops being trusted, and the most attitude steps the real engine may spend on a forecast */
+const TIPPY = 0.35, WORK = 60000;
+/** the real engine has done the climb; the fall is simple enough for the quick model */
+function finishOnPaper(d: RocketDesign, L: LaunchConfig, F: Flown, c: Climb): void {
+  const o = L.position, r = [c.r[0] - fin(o[0]), c.r[1], c.r[2] - fin(o[2])], broken = c.events.some((e) => e.type === 'motorBurst') ? 'motorBurst' : c.events.some((e) => e.type === 'breakup') ? 'shredded' : null;
+  F.ripped = []; F.ripSpeed = 0; F.flutterRatio = min(F.flutterRatio, broken ? Infinity : 1);
+  descend(d, L, F, r, [...c.v], c.t, c.m, c.veh, 0, c.dragArea || (c.tumbledStage >= 0 || !c.alive ? 0.6 * c.veh.plan : 0), c.alive);
+  if (broken) F.outcome = broken;
 }
 
 function warn(d: RocketDesign, L: LaunchConfig, A: DesignAnalysis, F: Flown, runs: MotorRun[], p0: number): DesignWarning[] {
@@ -230,7 +238,7 @@ function warn(d: RocketDesign, L: LaunchConfig, A: DesignAnalysis, F: Flown, run
     else add('warn', 'flutterMargin', `The fins get to ${f0(F.flutterRatio * 100)}% of their flutter speed. A little more thickness makes it safe.`, fp);
   }
   if (airy && F.railExit > 0 && F.railExit < 15 && !tvc) add(F.railExit < 10 ? 'danger' : 'warn', 'railSlow', `It leaves the rail at ${f0(F.railExit)} m/s. Fins need about 15 m/s of airflow to steer. Use a longer rail or more thrust.`);
-  if (airy && F.tumbledStage >= 0 && A.stages[F.tumbledStage].stability >= 0) add('danger', 'losesStability', `${multi ? `Stage ${F.tumbledStage + 1}` : 'It'} starts out stable but swaps ends at high speed, where fins lose their grip. Add fin area or nose weight.`, { kind: 'fins', stage: F.tumbledStage });
+  if (airy && F.tumbledStage >= 0 && A.stages[F.tumbledStage].stability >= 0) add('danger', 'losesStability', `${multi ? `Stage ${F.tumbledStage + 1}` : 'It'} starts out stable but ${F.tumbleSpeed > 0 ? `tumbles at ${f0(F.tumbleSpeed)} m/s, ${fmtHeight(F.tumbleAlt)} up` : 'swaps ends at high speed'}. ${site.body === 'mars' ? 'Air this thin gives the fins very little to push on.' : 'Fins lose their grip when it goes that fast.'} Add fin area or nose weight.`, { kind: 'fins', stage: F.tumbledStage });
   const R = d.recovery, rp: PartRef = { kind: 'recovery' };
   if (airy) {
     if (!R.main && !R.drogue) add('danger', 'noParachute', 'No parachute, so it will come down like a dart. Add a main parachute.', rp);

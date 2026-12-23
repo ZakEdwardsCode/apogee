@@ -85,7 +85,7 @@ export class FieldFlow {
     const { world, solids, player, console: box } = this.d; let bs = -1e9, bx = this.foot.x + this.safe, bz = this.foot.z; const base = world.heightAt(this.foot.x, this.foot.z), dir = new V(), eye = new V();
     const cz = box ? Math.atan2(box.position.x - this.foot.x, box.position.z - this.foot.z) : 0; if (box) { const d = Math.hypot(box.position.x - this.foot.x, box.position.z - this.foot.z); if (d >= this.safe && d < this.safe * 2.5) { bx = box.position.x; bz = box.position.z; bs = 2.2; const e = 1.5 / d; bx += (bx - this.foot.x) * e; bz += (bz - this.foot.z) * e; if (!solids.clear(bx, bz, 0.5)) bs = -1e9; } }
     for (let i = 0; i < 24; i++) for (const k of [1.06, 1.25]) { const a = cz + i * Math.PI / 12, r = this.safe * k, x = this.foot.x + Math.sin(a) * r, z = this.foot.z + Math.cos(a) * r; if (world.isWater(x, z) || !solids.clear(x, z, 0.8)) continue; const h = world.heightAt(x, z); eye.set(x, h + 1.6, z); dir.set(this.foot.x - x, base + 1.5 - h - 1.6, this.foot.z - z); const L = dir.length(); dir.divideScalar(L); const sc = solids.cast(eye, dir, L - 1.5, 0.05) / L * 3 - Math.abs(h - base) * 0.08 - k * 0.2 - Math.abs(Math.atan2(Math.sin(a - cz), Math.cos(a - cz))) * 0.1; if (sc > bs) { bs = sc; bx = x; bz = z; } }
-    player.goal = null; player.frozen = false; player.place(bx, bz, 0); player.face(this.foot); this.d.follow.reset(player, player.heading, 0.06);
+    player.goal = null; player.frozen = false; player.place(bx, bz, 0); player.face(this.foot); this.d.follow.reset(player, player.heading + 0.2, 0.06);
   }
 
   /** "take me there": the current errand, done */
@@ -167,6 +167,8 @@ export class FieldFlow {
     const s = this.shot, yaw = this.loadSide * 1.15; const mid = Math.min(L, 4) * 0.5; s.target.set(this.foot.x, this.foot.y + lerp(0.9, mid + 0.2, up), this.foot.z - mid * (1 - up) * 0.9); const R = 3.4 + Math.min(L, 6) * 0.95; s.pos.set(this.foot.x + Math.sin(yaw) * R, this.foot.y + lerp(1.5, 0.9, up), this.foot.z + Math.cos(yaw) * R * 0.75); const g = this.d.world.heightAt(s.pos.x, s.pos.z) + 0.5; if (s.pos.y < g) s.pos.y = g; s.fov = 44; void smoothstep;
     if (a.t >= LOAD) { this.anim = null; rail.setLowered(0, 0); rail.kick(0.014); audio.ui('success'); player.frozen = false; player.ch.play('thumbsUp'); this.d.input.wantLock = true; this.d.follow.reset(player, Math.atan2(this.foot.x - player.pos.x, this.foot.z - player.pos.z) + 0.4, 0.1); this.go('walkBack'); op.blend(1); } return s;
   }
+  /** beacons, arrows and rings out of the picture */
+  hush(): void { for (const b of this.beacons) b.update(0, this.d.op.camera, 0); this.pin.point(null); this.pin.mesh.visible = false; this.ring.show(false); this.ring.mesh.visible = false; if (get().prompt) set({ prompt: null }); }
   get busy(): boolean { return this.anim !== null; }
   /** where the rocket sits when the countdown starts */
   padPose(out: THREE.Vector3, q: THREE.Quaternion): void { const l = get().launch; railQuat(l.tilt, l.azimuth, q); out.set(0, STANDOFF, 0).applyQuaternion(q).add(this.foot); }

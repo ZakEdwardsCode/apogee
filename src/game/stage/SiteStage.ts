@@ -41,6 +41,7 @@ export interface StageDeps {
 export class SiteStage {
   readonly site: SiteId; readonly group = new THREE.Group(); readonly solids: Solids; readonly player: Player; readonly rail = new Rail(); readonly model = new RocketModel(); readonly follow: FollowCamera; readonly flow: FieldFlow;
   mode: Mode = 'field'; run: FlightRun | null = null; private director: Director | null = null; private tape: ReplayTape | null = null; private tapeFleet: Fleet | null = null; private tapeT = -1;
+  private smoke: SimSnapshot | null = null; private smokeDt = 0;
   private boxT = 0; private boxX = -0.2; private boxY = 0;
   private shot = new Shot(); private craft: Stagecraft; private look = { x: 0, y: 0 }; private tmp = new V(); private tmp2 = new V(); private mid = new V(); private focus = new V(); private q = new THREE.Quaternion();
   private cd = 0; private counting = false; private cdLast = -1; private armT = 0; private armCut = -1;
@@ -66,7 +67,7 @@ export class SiteStage {
   enterField(fresh: boolean): void { this.reset(); this.mode = 'field'; this.useDesign(get().design, get().analysis ?? undefined); this.d.input.wantLock = true; if (fresh || !this.flow.planted) this.flow.begin(); else this.flow.relaunch(); }
   /** the same rocket, or whatever is on the bench now, back on the same rail */
   rearm(): void { this.reset(); this.useDesign(get().design, get().analysis ?? undefined); this.flow.relaunch(); this.enterArmed(); this.d.op.cut(); }
-  enterArmed(): void { this.mode = 'armed'; this.counting = false; this.armT = 0; this.armCut = -1; this.d.input.wantLock = false; this.d.input.releaseLock(); this.player.goal = null; this.player.frozen = true; this.player.face(this.flow.railFoot); set({ prompt: null, countdown: null }); this.d.op.blend(1.4); setFieldInfo({ distance: Math.hypot(this.player.pos.x - this.flow.railFoot.x, this.player.pos.z - this.flow.railFoot.z) }); }
+  enterArmed(): void { this.mode = 'armed'; this.flow.hush(); this.counting = false; this.armT = 0; this.armCut = -1; this.d.input.wantLock = false; this.d.input.releaseLock(); this.player.goal = null; this.player.frozen = true; this.player.face(this.flow.railFoot); set({ prompt: null, countdown: null }); this.d.op.blend(1.4); setFieldInfo({ distance: Math.hypot(this.player.pos.x - this.flow.railFoot.x, this.player.pos.z - this.flow.railFoot.z) }); }
   /** back out of the launch box to walk about */
   leaveArmed(): void { this.counting = false; set({ countdown: null }); this.mode = 'field'; this.player.frozen = false; this.d.input.wantLock = true; this.follow.reset(this.player, this.player.heading, 0.08); this.d.op.blend(1.1); }
   startCountdown(from: number): void { if (this.mode !== 'armed' || this.counting) return; this.counting = true; this.cd = from; this.cdLast = -1; this.armCut = 0; this.player.ch.setMood('determined', from); }
@@ -83,7 +84,7 @@ export class SiteStage {
   }
 
   /** the report: orbit the rocket where it came to rest, or follow the replay clock */
-  enterResults(rec: FlightRecord, a: DesignAnalysis | null, fromElsewhere: boolean): void {
+  enterResults(rec: FlightRecord, a: DesignAnalysis | null, fromElsewhere: boolean): void { this.flow.hush();
     const an = a ?? analyseDesign(rec.design, rec.launch); this.reset(); this.mode = 'results'; this.d.input.wantLock = false; this.d.input.releaseLock(); this.useDesign(rec.design, an); this.setCraft(rec.design);
     if (fromElsewhere) { this.flow.showPlanted(rec.launch); } this.player.ch.setCarry(null);
     this.tape = new ReplayTape(rec, an); this.tapeFleet = new Fleet(this.model, this.group, rec.design, an, this.dress); this.director = new Director(this.craft); this.wasReplaying = false; this.orbit = Math.atan2(this.craft.sun.x, this.craft.sun.z) + 0.7; this.orbitEl = 0.16; this.orbitZoom = 1; this.rest(rec, an);
@@ -111,7 +112,7 @@ export class SiteStage {
       default: shot = this.review(ctx); focus = this.wasReplaying ? this.mid : this.focus; radius = Math.max(8, this.craft.length * 3 + 4);
     }
     if (this.mode !== 'field') this.rail.update(dt); this.shadowR = damp(this.shadowR, radius, 6, dt); env.setShadowFocus(focus, this.shadowR);
-    op.apply(shot, dt); engine.camera.updateMatrixWorld(); world.update(ctx, this.player.pos);
+    op.apply(shot, dt); engine.camera.updateMatrixWorld(); if (this.smoke) { this.d.vfx.update(this.smoke, ctx, this.smokeDt); this.smoke = null; } world.update(ctx, this.player.pos);
   }
   private focusMid(s: SimSnapshot): void { const b = s.bodies[0]; this.mid.set(0, b.length / 2, 0).applyQuaternion(this.q.set(b.quat[0], b.quat[1], b.quat[2], b.quat[3])); this.mid.x += b.origin[0]; this.mid.y += b.origin[1]; this.mid.z += b.origin[2]; }
 
@@ -124,14 +125,14 @@ export class SiteStage {
     }
     this.d.engine.nearOverride = null; const slow = get().settings.reducedMotion ? 0 : 1, wide = this.craft.aspect < 1 ? 1.5 : 1; const g = (p: THREE.Vector3, h: number): void => { const y = this.d.world.heightAt(p.x, p.z) + h; if (p.y < y) p.y = y; };
     if (this.armCut <= 0) { // over the engineer's shoulder, long lens
-      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = 1.25; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide; s.up.set(0, 1, 0); aimOff(s, 0.3, -0.02 + (this.counting ? 0 : 0.28), this.craft.aspect); s.near = 0.1; return s;
+      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = 1.9; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide; s.up.set(0, 1, 0); aimOff(s, this.craft.aspect > 1 ? 0.42 : 0.3, this.counting ? -0.05 : 0.42, this.craft.aspect); s.near = 0.1; return s;
     }
     const sun = Math.atan2(this.craft.sun.x, this.craft.sun.z), a = sun + (this.armCut === 1 ? 0.8 : -0.75) + this.armT * 0.03 * slow, r = this.armCut === 1 ? (1.9 + L * 1.5) * wide - this.armT * 0.12 * slow : (1 + L * 0.62) * wide;
-    s.pos.set(F.x + Math.sin(a) * r, 0, F.z + Math.cos(a) * r); s.pos.y = this.d.world.heightAt(s.pos.x, s.pos.z) + (this.armCut === 1 ? 0.35 : 0.3 + L * 0.15); const k = this.tmp.subVectors(s.pos, top), free = k.length(), hit = this.solids.cast(top, k.divideScalar(free), free, 0.15); if (hit < free - 0.5) s.pos.copy(top).addScaledVector(k, Math.max(0.8, hit)); s.target.copy(top); if (this.armCut === 2) s.target.y -= L * 0.2; s.fov = 46; s.up.set(0, 1, 0); aimOff(s, 0, this.armCut === 1 ? -0.12 : -0.05, this.craft.aspect); s.near = 0.08; return s;
+    s.pos.set(F.x + Math.sin(a) * r, 0, F.z + Math.cos(a) * r); s.pos.y = this.d.world.heightAt(s.pos.x, s.pos.z) + (this.armCut === 1 ? 0.35 : 0.3 + L * 0.15); const k = this.tmp.subVectors(s.pos, top), free = k.length(), hit = this.solids.cast(top, k.divideScalar(free), free, 0.15); if (hit < free - 0.5) s.pos.copy(top).addScaledVector(k, Math.max(0.8, hit)); s.target.copy(top); if (this.armCut === 2) s.target.y -= L * 0.2; s.fov = 46; s.up.set(0, 1, 0); aimOff(s, this.craft.aspect > 1 ? (this.armCut === 1 ? -0.42 : 0.42) : 0, this.craft.aspect > 1 ? -0.05 : -0.4, this.craft.aspect); s.near = 0.08; return s;
   }
 
   private fly(ctx: FrameCtx): Shot {
-    const r = this.run!, dir = this.director!, { engine, world, input, op } = this.d, s = get(), warp = s.timeScale, dt = ctx.dt; const ev = this.closing ? [] : r.update(ctx, warp); const snap = r.snap, b = snap.bodies[0]; this.focusMid(snap);
+    const r = this.run!, dir = this.director!, { engine, world, input, op } = this.d, s = get(), warp = s.timeScale, dt = ctx.dt; const ev = this.closing ? [] : r.update(ctx, warp); this.smoke = r.snap; this.smokeDt = this.closing || r.sim.done ? dt : dt * warp; const snap = r.snap, b = snap.bodies[0]; this.focusMid(snap);
     for (const e of ev) this.happen(e, warp, dir); if (ev.length) set({ events: [...get().events, ...ev] });
     const shot = dir.update(dt, snap, warp, input); if (dir.cut) { op.cut(); engine.environment.cut(); } engine.nearOverride = dir.near; const cam = dir.current === 'landing' ? 'tracking' : dir.current === 'wide' ? 'chase' : dir.current; if (!dir.isManual && cam !== this.autoCam) { this.autoCam = cam; set({ cameraMode: cam }); }
     this.effects(ctx, snap, shot, dir.current === 'onboard');
@@ -169,11 +170,11 @@ export class SiteStage {
     if (replaying) {
       const want = R.t, jump = want < this.tapeT - 1e-4 || want > this.tapeT + 2 * Math.max(1, R.rate); if (!this.wasReplaying || jump) { this.d.vfx.clear(); this.d.vfx.begin(t.flight.design, analysisOf(t), t.flight.launch, h); this.director = new Director(this.craft); this.director.choose(want < 0.6 ? 'pad' : 'chase'); this.director.choose(null); op.cut(); if (!this.wasReplaying) this.flow.toSafety(); }
       const sim = jump ? 0 : Math.max(0, want - this.tapeT), ev = t.seek(want, h); this.tapeT = want; this.wasReplaying = true; this.tapeFleet!.sync(t.snapshot); this.focusMid(t.snapshot); if (!jump) for (const e of ev) { this.d.vfx.onEvent(e, t.snapshot); this.director!.onEvent(e.type, e.bodyId, R.rate); audio.event(e, engine.camera.position.distanceTo(this.mid)); }
-      this.d.vfx.update(t.snapshot, ctx, sim); const s = this.director!.update(dt, t.snapshot, R.playing ? R.rate : 0, input); if (this.director!.cut) { op.cut(); engine.environment.cut(); } engine.nearOverride = this.director!.near; this.player.ch.lookAt(this.mid); if (R.playing) this.effects(ctx, t.snapshot, s, this.director!.current === 'onboard'); else audio.engine(null);
+      this.smoke = t.snapshot; this.smokeDt = sim; const s = this.director!.update(dt, t.snapshot, R.playing ? R.rate : 0, input); if (this.director!.cut) { op.cut(); engine.environment.cut(); } engine.nearOverride = this.director!.near; this.player.ch.lookAt(this.mid); if (R.playing) this.effects(ctx, t.snapshot, s, this.director!.current === 'onboard'); else audio.engine(null);
       this.shot.copy(s); if (!R.fullscreen && asp > 1) aimOff(this.shot, -0.62, 0, asp); return this.shot;
     }
     if (this.wasReplaying) { this.wasReplaying = false; audio.engine(null); this.rest(t.flight, analysisOf(t)); op.cut(); }
-    engine.nearOverride = null; this.d.vfx.update(t.snapshot, ctx, dt); this.player.ch.lookAt(this.lost ? null : this.focus);
+    engine.nearOverride = null; this.smoke = t.snapshot; this.smokeDt = dt; this.player.ch.lookAt(this.lost ? null : this.focus);
     input.look(this.look); this.orbitZoom = clamp(this.orbitZoom * Math.exp(input.zoom() * 0.12), 0.5, 3); this.orbit += (get().settings.reducedMotion ? 0 : dt * 0.055) - this.look.x; this.orbitEl = clamp(this.orbitEl + this.look.y, 0.02, 1.2);
     const s = this.shot, L = this.craft.length, r = (2.6 + (this.lost ? 3.5 : L * 1.5)) * this.orbitZoom, ce = Math.cos(this.orbitEl); s.target.copy(this.focus); s.target.y += this.lost ? 1.2 : 0.55; s.pos.set(Math.sin(this.orbit) * ce, Math.sin(this.orbitEl), Math.cos(this.orbit) * ce).multiplyScalar(r).add(s.target); const g = h(s.pos.x, s.pos.z) + 0.45; if (s.pos.y < g) s.pos.y = g; s.fov = 44; s.near = 0.08; s.up.set(0, 1, 0); aimOff(s, asp > 1 ? -0.62 : 0, asp > 1 ? 0.02 : 0.6, asp); return s;
   }

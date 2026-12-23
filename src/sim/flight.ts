@@ -48,6 +48,12 @@ class Rb {
 const F = { alt: 0, hag: 1, speed: 2, vs: 3, mach: 4, gl: 5, acc: 6, thrust: 7, drag: 8, lift: 9, weight: 10, mass: 11, thr: 12, gx: 13, gz: 14, pc: 15, pa: 16, q: 17, rho: 18, a: 19, T: 20, aoa: 21, cg: 22, cp: 23, stab: 24, cd: 25, prop: 26, down: 27, wx: 28, wy: 29, wz: 30, g: 31, fT: 32, fD: 35, fL: 38, fW: 41, ox: 44, oy: 45, oz: 46 } as const;
 const NF = 47;
 
+export interface Climb { r: Vec3; v: Vec3; m: number; veh: Vehicle; t: number; sum: FlightSummary; events: FlightEvent[]; alive: boolean; tumbledStage: number; tumbleSpeed: number; tumbleAlt: number; dragArea: number /* mean Cd x S since it lost its way, m^2 */; finished: boolean }
+
+/** thrust line error in radians, two axes: careful but not perfect building. First draws of the launch's own dice */
+export const launchRng = (L: LaunchConfig): Rng => new Rng(fin(L.seed, 1) * 31 + 5);
+export const misalignment = (rng: Rng): [number, number] => [rng.gauss() * 0.0006, rng.gauss() * 0.0006];
+
 export class Flight implements IFlight {
   readonly snapshot: SimSnapshot;
   readonly telemetry: Telemetry;
@@ -56,7 +62,7 @@ export class Flight implements IFlight {
   private site: SiteDef; private t = 0; private tp = 0; private target = 0;
   private b0: Rb; private bodies: Rb[] = []; private nextId = 1;
   private n: number; private motors: { curve: MotorCurve; nozzle: Nozzle; count: number; ok: boolean; bursts: boolean }[] = [];
-  private left: number[] = []; private hint = 0;
+  private left: number[] = []; private hint = 0; private work = 0;
   private stage = 0; private ignT = 0; private burning = false; private sepT = Infinity; private lastBurnout = 0; private burnTotal = 0;
   private rail: Vec3; private s = 0; private vsRail = 0; private base: Vec3; private moved = false;
   private wind: Wind; private wind2: Wind; private rng: Rng; private air = makeAir(); private air2 = makeAir();
@@ -84,9 +90,9 @@ export class Flight implements IFlight {
       this.motors.push({ curve: m.curve, nozzle: m.nozzle, count, ok: m.hasPropellant, bursts: m.curve.peakPressure > m.curve.burstPressure });
       this.left.push(m.curve.propellantMass * count);
     }
-    this.rng = new Rng(fin(launch.seed, 1) * 31 + 5);
+    this.rng = launchRng(launch);
     this.wind = new Wind(launch); this.wind2 = new Wind({ ...launch, weather: { ...launch.weather, gust: 0 } });
-    this.mis = [this.rng.gauss() * 0.0006, this.rng.gauss() * 0.0006];           // radians: careful but not perfect building
+    this.mis = misalignment(this.rng);
     this.rail = railDirection(clamp(fin(launch.tilt), 0, 1.4), fin(launch.azimuth));
     const veh = new Vehicle(d, d.stages.map((_, i) => i), true);
     const b = (this.b0 = new Rb(0, 'rocket', veh, veh.length, veh.refD / 2, veh.stages, true));
@@ -125,6 +131,26 @@ export class Flight implements IFlight {
     return this.sum;
   }
 
+  /**
+   * For the workshop forecast: flies the climb exactly as a launch would, minus spent stages and telemetry. Stops at
+   * apogee, on the ground, or after `budget` attitude steps, and says where it got to and whether it swapped ends.
+   */
+  climb(budget: number): Climb {
+    const b = this.b0, o: Climb = { r: b.r, v: b.v, m: 0, veh: b.veh!, t: 0, sum: this.sum, events: this.events, alive: true, tumbledStage: -1, tumbleSpeed: 0, tumbleAlt: 0, dragArea: 0, finished: false };
+    let push = 0, press = 0;
+    while (!this._done && this.work < (this.burning || this.sepT < Infinity ? 4 : 1) * budget) {
+      this.advance(); this.work++;
+      const q = this.rec[F.q], V = this.rec[F.speed];
+      if (o.tumbledStage < 0 && b.alive && b.mode === 'fly' && this.alpha > 1 && q > 20 && b.v[1] > 0 && V > 0.3 * this.sum.maxSpeed) { o.tumbledStage = this.stage; o.tumbleSpeed = V; o.tumbleAlt = this.rec[F.alt]; }
+      if ((o.tumbledStage >= 0 || !b.alive) && b.mode === 'fly' && !this.burning && this.sepT === Infinity) { const h = this.t - this.tp; push += this.rec[F.drag] * h; press += q * h; }
+      if (this.site.atmosphere && !this.burning && this.sepT === Infinity && b.v[1] < 0 && b.mode !== 'rail' && !this.touched) break;
+    }
+    if (this.burning) this.cutMotor();
+    o.m = b.ms.m; o.veh = b.veh!; o.t = this.t; o.alive = b.alive; o.finished = this._done || this.touched; if (press > 0) o.dragArea = push / press;
+    if (this.touched && !this._done) this.end(this.outcome ?? 'crashed');
+    return o;
+  }
+
   /* ---------- sequencing ---------- */
 
   private fire(type: FlightEventType, text: string, b: Rb = this.b0): void {
@@ -155,11 +181,11 @@ export class Flight implements IFlight {
     else if (b.mode === 'topple') this.stepTopple(b, h);
     this.t += h;
     if (b.mode === 'fly' && b.alive) this.structure(h);                        // reads the coefficients stepFly just used
-    for (let i = 1, n = this.bodies.length; i < n; i++) this.stepOther(this.bodies[i], h);
+    if (!this.quick) for (let i = 1, n = this.bodies.length; i < n; i++) this.stepOther(this.bodies[i], h);
     this.sequence();
     this.contact(b);
     this.record(); this.track();
-    while (this.nextSample <= this.t) this.sample(this.nextSample);
+    if (!this.quick) while (this.nextSample <= this.t) this.sample(this.nextSample);
     this.checkEnd();
   }
 
@@ -168,7 +194,7 @@ export class Flight implements IFlight {
   private chooseStep(): number {
     const b = this.b0;
     // very long burns (end-burners) get longer steps; attitude is sub-stepped anyway. Sat on the pad, only the motor changes.
-    if (this.burning) { const tb = this.motors[this.stage].curve.burnTime; const base = this.quick ? 1 / 150 : 1 / 400; return b.mode === 'rail' && !this.moved && this.t > 0.5 ? clamp(tb / 1000, base, 0.1) : clamp(tb / 6000, base, 0.01); }
+    if (this.burning) { const tb = this.motors[this.stage].curve.burnTime; const base = 1 / 400; return b.mode === 'rail' && !this.moved && this.t > 0.5 ? clamp(tb / 1000, base, 0.1) : clamp(tb / 6000, base, 0.01); }
     if (b.mode === 'rest') return 0.05;
     if (b.mode === 'topple' || b.mode === 'rail') return 0.01;
     const hag = max(0, this.rec[F.hag]), v = this.speedOf(b), q = this.rec[F.q];
@@ -190,7 +216,7 @@ export class Flight implements IFlight {
     if (this.pc >= c.burstPressure) {
       const P = (c.burstPressure / 1e6).toFixed(1);
       this.fire('motorBurst', `Motor burst. The casing gave way at ${P} MPa. A thicker wall or a wider throat would have held.`);
-      this.thrust = this.pc = 0; this.burning = false; this.breakUp('motorBurst'); return;
+      this.thrust = this.pc = 0; this.breakUp('motorBurst'); return;
     }
     const pa = this.air.pressure;
     // the curve bottoms out at pad pressure once the grain is gone, so fade the thrust with the last sample
@@ -199,9 +225,14 @@ export class Flight implements IFlight {
     this.mdot = (max(0, c.mass[i] - c.mass[i + 1]) / max(1e-9, c.t[i + 1] - c.t[i])) * M.count;
   }
 
-  private burnout(): void {
-    this.burning = false; this.lastBurnout = this.t; this.burnTotal += this.t - this.ignT;
+  /** the motor stops, by burnout or by accident: bank the speed budget so far */
+  private cutMotor(): void {
+    if (this.burning) { this.burnTotal += this.t - this.ignT; this.lastBurnout = this.t; }
+    this.burning = false;
     const S = this.sum; S.idealDeltaV = this.ideal; S.gravityLoss = this.lossG; S.dragLoss = this.lossD; S.burnTime = this.burnTotal;
+  }
+  private burnout(): void {
+    this.cutMotor();
     if (this.b0.mode !== 'rail' && this.b0.alive) this.fire('burnout', this.stage < this.n - 1 ? `Stage ${this.stage + 1} is spent.` : `Burnout at ${Math.round(this.speedOf(this.b0))} m/s. From here it coasts.`);
     if (this.stage < this.n - 1 && this.b0.mode === 'fly' && this.b0.alive) this.sepT = this.t + max(0, fin(this.design.stages[this.stage + 1].ignitionDelay));
     else if (this.b0.mode === 'rail' && this.s <= 1e-6) this.padFailure();
@@ -379,7 +410,7 @@ export class Flight implements IFlight {
     const tvc = main && c.T > 0 && b.alive && this.design.control.type === 'tvc', C = this.design.control, auth = c.T > 0 ? (c.T * c.cg) / c.It : 0;
     const kp = tvc ? max(0, fin(C.kp)) : 0, kd = tvc ? max(0, fin(C.kd)) : 0, ki = tvc ? max(0, fin(C.ki)) : 0;
     if (tvc) rate += min(1500, auth * kd) + sqrt(auth * kp);
-    const n = clamp(Math.ceil((rate * h) / 0.45), 1, 24), dt = h / n;
+    const n = clamp(Math.ceil((rate * h) / 0.45), 1, 24), dt = h / n; if (main) this.work += n;
     const kGain = tvc ? min(1, 1 / max(1e-9, auth * (kd * dt + kp * dt * dt))) : 0;           // a digital controller cannot out-run its own clock
     if (rate * dt > 2.2) { const f = 2.2 / (rate * dt); c.ha *= f; }                          // absurdly light, huge-finned shapes: stay finite
     const q0 = b.q; if (c.T > 0) qRot(TMP, q0, this.mis[0], 0, this.mis[1]);
@@ -400,7 +431,7 @@ export class Flight implements IFlight {
           G[0] = gx; G[1] = gy; G[2] = gz; c.tx += gx; c.ty += gy; c.tz += gz;
         }
       }
-      c.store = it === 0; this.deriv(s0, k1); c.store = false;
+      c.store = main && it === 0; this.deriv(s0, k1); c.store = false;
       if (it === 0 && main) {
         this.acc = hypot(k1[3], k1[4], k1[5]);
         for (let i = 0; i < 3; i++) this.fT[i] = c.T * (s0[6 + i] + (i === 0 ? c.tx : i === 1 ? c.ty : c.tz));
@@ -517,7 +548,7 @@ export class Flight implements IFlight {
     this.outcome = this.outcome ?? o; if (o === 'motorBurst') this.outcome = o;
     const L = b.length, n = 7;
     for (let i = 0; i < n; i++) this.fragment(((i + 0.5) / n) * L, max(0.04, (L / n) * (0.6 + this.rng.next() * 0.5)), b.radius * 0.8, b.radius * 0.5, this.rng.next() * 2 * PI, o === 'motorBurst' ? 14 : 7);
-    b.alive = false; b.dMain = b.dDrogue = b.cdsMain = b.cdsDrogue = 0; this.burning = false; this.thrust = 0; this.sepT = Infinity;
+    b.alive = false; b.dMain = b.dDrogue = b.cdsMain = b.cdsDrogue = 0; if (this.burning) this.cutMotor(); this.thrust = 0; this.sepT = Infinity;
     if (b.mode === 'rail') { b.mode = 'rest'; b.landed = true; this.endT = this.t + 5; }
     else if (b.mode !== 'topple' && b.mode !== 'rest') { b.mode = 'fly'; if (b.veh && !b.veh.finless) { b.veh = new Vehicle(this.design, b.veh.stages, true, true); this.setFlutter(b.veh); } }
     this.sum.payloadSurvived = false;
@@ -539,7 +570,7 @@ export class Flight implements IFlight {
     if ((b.mode !== 'fly' && b.mode !== 'hang') || c > 0) return;
     const V = this.speedOf(b), hung = b.mode === 'hang' && (b.inflMain > 0.3 || b.inflDrogue > 0.3), vI = hung ? abs(b.v[1]) : V, S = this.sum;
     this.touched = true; S.flightTime = this.t; S.landingSpeed = vI; S.drift = hypot(b.r[0] - this.base[0], b.r[2] - this.base[2]);
-    this.burning = false; this.thrust = 0; this.sepT = Infinity;
+    if (this.burning) this.cutMotor(); this.thrust = 0; this.sepT = Infinity;
     if (!b.alive) { this.settle(b); this.endT = this.t + 4; return; }
     if (vI > HARD_LANDING) {
       this.outcome = this.outcome ?? 'crashed';
@@ -646,6 +677,7 @@ export class Flight implements IFlight {
     if (!S.drift) S.drift = hypot(this.b0.r[0] - this.base[0], this.b0.r[2] - this.base[2]);
     const limit = this.design.payload.type === 'egg' ? 35 : this.design.payload.type === 'cubesat' ? 90 : 150;
     S.payloadSurvived = S.payloadSurvived && this.b0.alive && S.maxGLoad < limit && S.landingSpeed < (this.design.payload.type === 'egg' ? SOFT_LANDING : HARD_LANDING);
+    for (const k of Object.keys(S) as (keyof FlightSummary)[]) if (typeof S[k] === 'number') (S as unknown as Record<string, number>)[k] = fin(S[k] as number);
     const T = this.telemetry; if (T.t[T.t.length - 1] < this.t - 1e-6) this.push(1);
   }
 
