@@ -7,6 +7,8 @@ export class Solids {
   private grid = new Map<number, Collider[]>(); private empty: Collider[] = [];
   /** anything we add ourselves, such as the planted rail */
   readonly extra: Collider[] = [];
+  /** things the camera should not be inside, though people may lean over them */
+  readonly soft: Collider[] = [];
   constructor(readonly world: IWorld) {
     for (const c of world.colliders) {
       const r = c.type === 'cylinder' ? c.radius : Math.hypot(c.hx, c.hz);
@@ -47,6 +49,7 @@ export class Solids {
     for (let i = 1; i <= n; i++) {
       const t = (i / n) * max, x = ox + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
       if (y < this.world.heightAt(x, z) + r) return Math.max(0, t - max / n);
+      for (const c of this.soft) if (y > c.y0 - r && y < c.y1 + r && inside(c, x, z, r)) return Math.max(0, t - max / n);
       for (const c of this.at(x, z)) if (y > c.y0 - r && y < c.y1 + r && (c.type === 'box' || c.radius > 0.2) && inside(c, x, z, r)) return Math.max(0, t - max / n);
     }
     return max;

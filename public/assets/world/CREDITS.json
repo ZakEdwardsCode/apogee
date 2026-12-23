@@ -1,0 +1,686 @@
+{
+ "source": "Poly Haven, https://polyhaven.com",
+ "licence": "CC0 1.0 Universal, https://creativecommons.org/publicdomain/zero/1.0/",
+ "assets": [
+  {
+   "id": "aerial_beach_01",
+   "kind": "texture",
+   "name": "Aerial Beach 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/aerial_beach_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "aerial_grass_rock",
+   "kind": "texture",
+   "name": "Aerial Grass Rock",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/aerial_grass_rock",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "cliff_side",
+   "kind": "texture",
+   "name": "Cliff Side",
+   "author": "James Ray Cock, Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/cliff_side",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "coast_land_rocks_01",
+   "kind": "texture",
+   "name": "Coast Land Rocks 01",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/coast_land_rocks_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "coast_sand_01",
+   "kind": "texture",
+   "name": "Coast Sand 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/coast_sand_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "concrete_floor_worn_001",
+   "kind": "texture",
+   "name": "Concrete Floor Worn 001",
+   "author": "Dimitrios Savva, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/concrete_floor_worn_001",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "concrete_pavement",
+   "kind": "texture",
+   "name": "Concrete Pavement",
+   "author": "Charlotte Baglioni",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/concrete_pavement",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "corrugated_iron_02",
+   "kind": "texture",
+   "name": "Corrugated Iron 02",
+   "author": "Jenelle van Heerden, Sergej Majboroda",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/corrugated_iron_02",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "dry_ground_rocks",
+   "kind": "texture",
+   "name": "Dry Ground Rocks",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/dry_ground_rocks",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "leafy_grass",
+   "kind": "texture",
+   "name": "Leafy Grass",
+   "author": "Charlotte Baglioni",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/leafy_grass",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "moon_01",
+   "kind": "texture",
+   "name": "Moon 01",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "moon_dusted_03",
+   "kind": "texture",
+   "name": "Moon Dusted 03",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_dusted_03",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "moon_footprints_01",
+   "kind": "texture",
+   "name": "Moon Footprints 01",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_footprints_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "moon_macro_01",
+   "kind": "texture",
+   "name": "Moon Macro 01",
+   "author": "Greg Zaal, Jenelle van Heerden, Rico Cilliers, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_macro_01",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "mud_cracked_dry_03",
+   "kind": "texture",
+   "name": "Mud Cracked Dry 03",
+   "author": "Dario Barresi, Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/mud_cracked_dry_03",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "pine_bark",
+   "kind": "texture",
+   "name": "Pine Bark",
+   "author": "Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/pine_bark",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "red_laterite_soil_stones",
+   "kind": "texture",
+   "name": "Red Laterite Soil Stones",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/red_laterite_soil_stones",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "red_sand",
+   "kind": "texture",
+   "name": "Red Sand",
+   "author": "Rohit Seervi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/red_sand",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "rock_face_03",
+   "kind": "texture",
+   "name": "Rock Face 03",
+   "author": "Dario Barresi, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rock_face_03",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "rocky_trail",
+   "kind": "texture",
+   "name": "Rocky Trail",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rocky_trail",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "rough_linen",
+   "kind": "texture",
+   "name": "Rough Linen",
+   "author": "colormass, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rough_linen",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "rough_wood",
+   "kind": "texture",
+   "name": "Rough Wood",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rough_wood",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "seaside_rock",
+   "kind": "texture",
+   "name": "Seaside Rock",
+   "author": "Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/seaside_rock",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "snow_02",
+   "kind": "texture",
+   "name": "Snow 02",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/snow_02",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "tree_bark_03",
+   "kind": "texture",
+   "name": "Tree Bark 03",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/tree_bark_03",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "weathered_planks",
+   "kind": "texture",
+   "name": "Weathered Planks",
+   "author": "Dario Barresi, Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/weathered_planks",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "white_planks_clean",
+   "kind": "texture",
+   "name": "White Planks Clean",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/white_planks_clean",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "wood_planks",
+   "kind": "texture",
+   "name": "Wood Planks",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/wood_planks",
+   "changes": "resized, re-encoded"
+  },
+  {
+   "id": "Barrel_02",
+   "kind": "model",
+   "name": "Barrel 02",
+   "author": "Jorge Camacho",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/Barrel_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "celandine_01",
+   "kind": "model",
+   "name": "Celandine 01",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/celandine_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "cheiridopsis_succulent",
+   "kind": "model",
+   "name": "Cheiridopsis Succulent",
+   "author": "James Ray Cock, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/cheiridopsis_succulent",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "coast_rocks_05",
+   "kind": "model",
+   "name": "Coast Rocks 05",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/coast_rocks_05",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "dandelion_01",
+   "kind": "model",
+   "name": "Dandelion 01",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/dandelion_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "didelta_spinosa",
+   "kind": "model",
+   "name": "Didelta Spinosa",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/didelta_spinosa",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "fern_02",
+   "kind": "model",
+   "name": "Fern 02",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/fern_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "flower_empodium",
+   "kind": "model",
+   "name": "Flower Empodium",
+   "author": "Jenelle van Heerden, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/flower_empodium",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "flower_gazania",
+   "kind": "model",
+   "name": "Flower Gazania",
+   "author": "James Ray Cock, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/flower_gazania",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "flower_heliophila",
+   "kind": "model",
+   "name": "Flower Heliophila",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/flower_heliophila",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "flower_ursinia",
+   "kind": "model",
+   "name": "Flower Ursinia",
+   "author": "Jenelle van Heerden, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/flower_ursinia",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "leipoldtia_schultzei",
+   "kind": "model",
+   "name": "Leipoldtia Schultzei",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/leipoldtia_schultzei",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "metal_jerrycan_green",
+   "kind": "model",
+   "name": "Metal Jerrycan Green",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/metal_jerrycan_green",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "metal_tool_chest",
+   "kind": "model",
+   "name": "Metal Tool Chest",
+   "author": "Yann Kervran, John Hutcheson",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/metal_tool_chest",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "metal_toolbox",
+   "kind": "model",
+   "name": "Metal Toolbox",
+   "author": "Mateusz Sadek",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/metal_toolbox",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_01",
+   "kind": "model",
+   "name": "Moon Rock 01",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_02",
+   "kind": "model",
+   "name": "Moon Rock 02",
+   "author": "Rico Cilliers, Greg Zaal, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_03",
+   "kind": "model",
+   "name": "Moon Rock 03",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_03",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_04",
+   "kind": "model",
+   "name": "Moon Rock 04",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_04",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_05",
+   "kind": "model",
+   "name": "Moon Rock 05",
+   "author": "Greg Zaal, Rico Cilliers, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_05",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "moon_rock_06",
+   "kind": "model",
+   "name": "Moon Rock 06",
+   "author": "Greg Zaal, Jenelle van Heerden, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/moon_rock_06",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_boulder_03",
+   "kind": "model",
+   "name": "Namaqualand Boulder 03",
+   "author": "Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_03",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_boulder_04",
+   "kind": "model",
+   "name": "Namaqualand Boulder 04",
+   "author": "Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_04",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_boulder_05",
+   "kind": "model",
+   "name": "Namaqualand Boulder 05",
+   "author": "Jenelle van Heerden, Dario Barresi",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_05",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_boulder_06",
+   "kind": "model",
+   "name": "Namaqualand Boulder 06",
+   "author": "Greg Zaal, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_boulder_06",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_rocks_01",
+   "kind": "model",
+   "name": "Namaqualand Rocks 01",
+   "author": "Greg Zaal, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_rocks_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "namaqualand_stones_01",
+   "kind": "model",
+   "name": "Namaqualand Stones 01",
+   "author": "Greg Zaal, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/namaqualand_stones_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "ocean_buoy",
+   "kind": "model",
+   "name": "Ocean Buoy",
+   "author": "Mateusz Sadek",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/ocean_buoy",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "othonna_cerarioides",
+   "kind": "model",
+   "name": "Othonna Cerarioides",
+   "author": "James Ray Cock, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/othonna_cerarioides",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "periwinkle_plant",
+   "kind": "model",
+   "name": "Periwinkle Plant",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/periwinkle_plant",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "plastic_container",
+   "kind": "model",
+   "name": "Plastic Container",
+   "author": "PierreB3D",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/plastic_container",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "plastic_crate_03",
+   "kind": "model",
+   "name": "Plastic Crate 03",
+   "author": "Pacific Penguin",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/plastic_crate_03",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "plastic_jerrycan",
+   "kind": "model",
+   "name": "Plastic Jerrycan",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/plastic_jerrycan",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "power_box_01",
+   "kind": "model",
+   "name": "Power Box 01",
+   "author": "Rico Cilliers, Yann Kervran",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/power_box_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "propane_tank",
+   "kind": "model",
+   "name": "Propane Tank",
+   "author": "Slinc",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/propane_tank",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "quiver_tree_01",
+   "kind": "model",
+   "name": "Quiver Tree 01",
+   "author": "James Ray Cock, Dario Barresi, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/quiver_tree_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "quiver_tree_02",
+   "kind": "model",
+   "name": "Quiver Tree 02",
+   "author": "Dario Barresi, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/quiver_tree_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "rock_moss_set_01",
+   "kind": "model",
+   "name": "Rock Moss Set 01",
+   "author": "Kless Gyzen",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rock_moss_set_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "searsia_lucida",
+   "kind": "model",
+   "name": "Searsia Lucida",
+   "author": "James Ray Cock, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/searsia_lucida",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "shrub_02",
+   "kind": "model",
+   "name": "Shrub 02",
+   "author": "Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/shrub_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "tool_cart",
+   "kind": "model",
+   "name": "Tool Cart",
+   "author": "Savva Zakharov",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/tool_cart",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "tree_stump_01",
+   "kind": "model",
+   "name": "Tree Stump 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/tree_stump_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "utility_box_02",
+   "kind": "model",
+   "name": "Utility Box 02",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/utility_box_02",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "wild_rooibos_bush",
+   "kind": "model",
+   "name": "Wild Rooibos Bush",
+   "author": "James Ray Cock, Jenelle van Heerden",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/wild_rooibos_bush",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "wooden_crate_01",
+   "kind": "model",
+   "name": "Wooden Crate 01",
+   "author": "James Ray Cock",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/wooden_crate_01",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "wooden_military_crate",
+   "kind": "model",
+   "name": "Wooden Military Crate",
+   "author": "Prabhjinder Singh",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/wooden_military_crate",
+   "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "wooden_picnic_table",
+   "kind": "model",
+   "name": "Wooden Picnic Table",
+   "author": "Ulan Cabanilla",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/wooden_picnic_table",
+   "changes": "resized, re-encoded, simplified, LODs"
+  }
+ ],
+ "own": [
+  "terrain/* generated by tools/world/bake_terrain.py",
+  "sprites/* drawn or rendered by tools/world/build_sprites.py and build_far.py",
+  "cradle, rail rack, console, pads, signs, buildings, jetty and boat are modelled in code in src/world"
+ ]
+}

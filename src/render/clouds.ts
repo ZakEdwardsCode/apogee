@@ -27,11 +27,12 @@ float weather(highp vec2 xz) {
   return smoothstep(0.0, 1.0, 0.5 + (a - 0.5) * 1.5 + (b - 0.5) * 2.1 + (cDeck.z - 0.5) * 1.3);
 }
 // How strongly one column of air is rising. Below 0 = clear. Cells about a tenth of the tile across, with lobes on their flanks.
-float column(highp vec2 xz, float w, float lod) {
+float column(highp vec2 xz, float w, float lod, float far) { // far: seen from space, weather systems matter more than single heaps
   if (cShape.x > 0.5) return w;
   highp vec2 q = xz + cWind.xy; q = vec2(q.x * 0.891 + q.y * 0.454, q.y * 0.891 - q.x * 0.454) / cShape.y;
-  float g = textureLod(tFlat, q, lod).g;
-  return clamp((g - mix(0.90, 0.53, w)) / 0.34, -0.3, 1.0);
+  // broad heaps a few kilometres long decide where cloud stands; the cells only shape it, so lumps merge instead of floating apart
+  float mid = textureLod(tFlat, q * 0.71 + 0.31, max(lod - 0.5, 0.0)).r, g = textureLod(tFlat, q, lod).g;
+  return clamp(mix((mid - 0.5) * 2.3 + (g - 0.6) * 0.95 + (w - 0.80) * 0.9, (w - 0.66) * 1.5 + (mid - 0.5) * 1.5 + (g - 0.6) * 0.45, far), -0.3, 1.0);
 }
 // fine: 0 = soft far version, 1 = with billows; detail: small cauliflower lumps
 float cloudAt(highp vec2 xz, highp float h, float cov, float fine, float detail) {
@@ -46,10 +47,10 @@ float cloudAt(highp vec2 xz, highp float h, float cov, float fine, float detail)
       core += (textureLod(tVol, q, 0.0).r - 0.56) * mix(0.16, 0.85, grow) * fine;
       if (detail > 0.0 && core > -0.02 && core < 0.3) {
         float e = textureLod(tVol, q * 4.3 + vec3(0.0, cWind.z, 0.0), 0.0).g;
-        core -= mix(e, 1.0 - e, grow) * 0.17 * detail;
+        core -= mix(e, 1.0 - e, grow) * 0.23 * detail;
       }
     }
-    return clamp(core / mix(0.30, 0.09, fine), 0.0, 1.0) * smoothstep(0.0, 0.05, hn) * mix(0.55, 1.0, hn);
+    return clamp(core / mix(0.55, 0.09, fine), 0.0, 1.0) * mix(0.10, 1.0, fine * fine) * smoothstep(0.0, 0.05, hn) * mix(0.55, 1.0, hn);
   }
   if (cov < 0.01) return 0.0;
   highp vec2 r = xz + cWind.xy;
@@ -107,25 +108,25 @@ void main() {
       if (t > t1 || T < 0.012) break;
       highp float h = altAt(t, b, c0);
       highp vec2 xz = cCam.xz + dir.xz * t;
-      float fine = clamp(1.0 - (t - 60000.0) / 190000.0, 0.0, 1.0);
-      float w = weather(xz), lod = clamp(log2(t * cPix / cShape.y * 512.0), 0.0, 3.0), cov = column(xz, w, lod);
+      float fine = clamp(1.0 - (t - 22000.0) / 70000.0, 0.0, 1.0);
+      float w = weather(xz), lod = clamp(log2(t * cPix / cShape.y * 512.0), 0.0, 3.0), cov = column(xz, w, lod, 1.0 - fine);
       float detail = 1.0 - smoothstep(14000.0, 34000.0, t);
       float d = cov > -0.2 ? cloudAt(xz, h, cov, fine, detail) : 0.0;
       if (d > 0.0 && empty > 8.0) { t = max(t - big, t0) + small * noise; empty = 0.0; continue; }
       highp float st = empty > 8.0 ? big : small;
       if (d > 0.0) {
         empty = 0.0;
-        float od = 0.0, step = thick * 0.035;
+        float od = 0.0, step = thick * mix(0.09, 0.03, fine);
         highp float lt = step * (0.4 + 0.5 * noise);
         for (int j = 0; j < LIGHT; j++) {
           highp vec2 lx = xz + hzSun.xz * lt; highp float lh = h + hzSun.y * lt;
-          od += cloudAt(lx, lh, column(lx, w, lod), j < 2 ? fine : 0.0, 0.0) * step; step *= 1.75; lt += step;
+          od += cloudAt(lx, lh, column(lx, w, lod, 1.0 - fine), j < 2 ? fine : 0.0, 0.0) * step; step *= 1.75; lt += step;
         }
         od *= cDeck.w;
         float hn = clamp((h - cDeck.x) / thick, 0.0, 1.0);
         // three octaves of ever softer scattering stand in for light bouncing many times inside
-        vec3 S = cSunCol * (min(ph0, 1.2) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 2.2;
-        S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.45 + 0.55 * (1.0 - d * 0.6));
+        vec3 S = cSunCol * (min(ph0, 1.2) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 1.8 * (1.0 - 0.4 * exp(-d * 4.0) * (0.5 - 0.5 * cs));
+        S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.35 + 0.5 * (1.0 - d * 0.6));
         float a = 1.0 - exp(-d * cDeck.w * float(st));
         L += T * S * a; wd += t * T * a; wa += T * a; T *= 1.0 - a;
       } else empty += 1.0;
@@ -199,7 +200,7 @@ void main() {
   float od = 0.0, thick = cDeck.y - cDeck.x; vec2 slope = sSun.xz / max(sSun.y, 0.06);
   for (int i = 0; i < 5; i++) {
     float h = cDeck.x + thick * (float(i) + 0.5) / 5.0; highp vec2 q = p + slope * h;
-    od += cloudAt(q, h, column(q, weather(q), 1.0), 0.0, 0.0) * thick / 5.0;
+    od += cloudAt(q, h, column(q, weather(q), 1.0, 0.0), 0.0, 0.0) * thick / 5.0;
   }
   gl_FragColor = vec4(vec3(0.16 + 0.84 * exp(-od * cDeck.w * 0.22)), 1.0);
 }`;

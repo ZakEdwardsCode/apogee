@@ -33,6 +33,7 @@ def srgb(x): x = np.clip(x, 0, 1); return np.where(x <= .0031308, x*12.92, 1.055
 def hdr(path, a):   # Radiance RGBE, flat scanlines
     h, w = a.shape[:2]; m = np.maximum(a.max(2), 1e-9); e = np.ceil(np.log2(m)); s = 2.0**-e*255.9; o = np.concatenate([np.clip(a*s[..., None], 0, 255), (e+128)[..., None]], 2).astype(np.uint8); o[a.max(2) < 1e-9] = 0
     open(path, 'wb').write(b'#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y %d +X %d\n' % (h, w)+o[::-1].tobytes())
+if 'geo' in sys.argv: B = CACHE+'geo/'; sys.argv.remove('geo')
 what = sys.argv[1:] or ['maps', 'env', 'plates', 'glb']
 if 'maps' in what:
     for n, o in (('floor', 'lm_floor'), ('lm', 'lm')):

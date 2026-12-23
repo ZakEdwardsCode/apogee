@@ -74,7 +74,7 @@ vec3 ground(vec3 dir, highp float t) {
   }
   // beyond the reach of the volumetric clouds, the same weather painted on the globe
   float fc = sCloudy * smoothstep(300000.0, 420000.0, t);
-  if (fc > 0.0) { float w = weather(q), k = (cShape.x > 0.5 ? smoothstep(0.35, 0.8, w) : smoothstep(0.0, 0.7, column(q, w, 3.0))) * fc; c = mix(c, vec3(0.8) / 3.14159 * (sSunE * sunT * (lit * 0.9 + 0.05) + amb), k * 0.85); }
+  if (fc > 0.0) { float w = weather(q), k = (cShape.x > 0.5 ? smoothstep(0.35, 0.8, w) : smoothstep(-0.05, 0.5, column(q, w, 3.0, 1.0))) * fc; c = mix(c, vec3(0.8) / 3.14159 * (sSunE * sunT * (lit * 0.9 + 0.05) + amb), k * 0.85); }
   return c;
 }
 vec3 body(vec3 dir) { // the Earth, seen from the Moon

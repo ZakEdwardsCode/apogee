@@ -187,6 +187,7 @@ export class Environment implements IEnvironment {
       const hi = this.atmo.sunThrough(cl.cirrusAlt, this.sunDirection.y, this.col); cu.cHighSun!.value.setRGB(hi.r * E.r, hi.g * E.g, hi.b * E.b);
       cu.cAmbTop!.value.copy(this.amb).multiplyScalar(0.34);
       cu.cAmbLow!.value.copy(this.amb).multiplyScalar(0.17).add(this.col.setRGB(L.ground[0], L.ground[1], L.ground[2]).multiply(this.groundSun).multiplyScalar(0.1 * Math.max(this.sunDirection.y, 0)));
+      (cu.cAmbLow!.value as THREE.Color).multiply(this.col.setRGB(0.72, 0.88, 1.12));
       const box = cu.sBox!.value as THREE.Vector4; const q = box.z / 128;
       box.x = Math.round(cam.position.x / q) * q; box.y = Math.round(cam.position.z / q) * q;
       sh.set(box.x, box.y, box.z, this.sunDirection.y > 0.02 ? (cl.sheet ? 0 : 0.85) * S(this.sunDirection.y, 0.02, 0.2) * (1 - S(alt, 9000, 40000)) : 0);

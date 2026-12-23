@@ -12,7 +12,7 @@ export interface GroundLook {
   far: [number, number, number, number];         // how much of the pattern survives in the enlarged far copies
   sea?: number; tint?: [number, number, number]; cliff: number;    // index of the layer mapped on the walls
 }
-const CELLS: Record<Quality, number> = { low: 16, medium: 24, high: 32, ultra: 48 };
+const CELLS: Record<Quality, number> = { low: 16, medium: 20, high: 28, ultra: 40 };
 const S0 = 0.25, REACH = 195000;
 
 export class Terrain {

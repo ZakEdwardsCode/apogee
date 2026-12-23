@@ -195,7 +195,7 @@ function initialThrust(c: MotorCurve): number {
   return m;
 }
 /** share of the losing angle at which the quick model stops being trusted, and the most attitude steps the real engine may spend on a forecast */
-const TIPPY = 0.35, SIDEWAYS = 0.2, WORK = 60000;
+const TIPPY = 0.5, SIDEWAYS = 0.2, WORK = 60000;
 /** the real engine has done the climb; the fall is simple enough for the quick model */
 function finishOnPaper(d: RocketDesign, L: LaunchConfig, F: Flown, c: Climb): void {
   const o = L.position, r = [c.r[0] - fin(o[0]), c.r[1], c.r[2] - fin(o[2])], broken = c.events.some((e) => e.type === 'motorBurst') ? 'motorBurst' : c.events.some((e) => e.type === 'breakup') ? 'shredded' : null;
@@ -238,7 +238,9 @@ function warn(d: RocketDesign, L: LaunchConfig, A: DesignAnalysis, F: Flown, run
     else add('warn', 'flutterMargin', `The fins get to ${f0(F.flutterRatio * 100)}% of their flutter speed. A little more thickness makes it safe.`, fp);
   }
   if (airy && F.railExit > 0 && F.railExit < 15 && !tvc) add(F.railExit < 10 ? 'danger' : 'warn', 'railSlow', `It leaves the rail at ${f0(F.railExit)} m/s. Fins need about 15 m/s of airflow to steer. Use a longer rail or more thrust.`);
-  if (airy && F.tumbledStage >= 0 && A.stages[F.tumbledStage].stability >= 0) add('danger', 'losesStability', `${multi ? `Stage ${F.tumbledStage + 1}` : 'It'} starts out stable but ${F.tumbleSpeed > 0 ? `tumbles at ${f0(F.tumbleSpeed)} m/s, ${fmtHeight(F.tumbleAlt)} up` : 'swaps ends at high speed'}. ${site.body === 'mars' ? 'Air this thin gives the fins very little to push on.' : 'Fins lose their grip when it goes that fast.'} Add fin area or nose weight.`, { kind: 'fins', stage: F.tumbledStage });
+  if (airy && F.tumbledStage >= 0 && A.stages[F.tumbledStage].stability >= 0) add('danger', 'losesStability', `${multi ? `Stage ${F.tumbledStage + 1}` : 'It'} starts out stable but ${F.tumbleSpeed > 0 ? `tumbles at ${f0(F.tumbleSpeed)} m/s, ${fmtHeight(F.tumbleAlt)} up` : 'swaps ends at high speed'}. ${site.body === 'mars' ? 'Air this thin gives the fins very little to push on.' : F.gustAngle > SIDEWAYS ? 'The side wind pushed it past the angle its fins can hold.' : 'The fins cannot hold it straight there.'} Add fin area or nose weight.`, { kind: 'fins', stage: F.tumbledStage });
+  if (F.outcome === 'shredded' && !out.some((w) => w.level === 'danger' && /crushed|flutter|losesStability|unstable/.test(w.code)))
+    add('danger', 'breaksUp', F.gustAngle > SIDEWAYS ? `The wind catches it side-on as it leaves the rail at ${f0(F.railExit)} m/s, and it breaks up in the air. Wait for a calmer day, use a longer rail or add thrust.` : 'It will break up in the air. Fly it slower, or use thicker walls and stiffer fins.');
   const R = d.recovery, rp: PartRef = { kind: 'recovery' };
   if (airy) {
     if (!R.main && !R.drogue) add('danger', 'noParachute', 'No parachute, so it will come down like a dart. Add a main parachute.', rp);

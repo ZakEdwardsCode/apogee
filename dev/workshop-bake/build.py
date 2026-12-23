@@ -28,7 +28,9 @@ if mode == 'preview':
 
 # ------------------------------------------------------------------ bake
 import numpy as np, json
-OUT = CACHE+'baked/'; os.makedirs(OUT, exist_ok=True)
+GEO = mode == 'geo'   # geometry only, flat light: for testing the game side without an hour of tracing
+if GEO: mode = 'bake'; args = ['bake', '0']
+OUT = CACHE+('geo/' if GEO else 'baked/'); os.makedirs(OUT, exist_ok=True)
 def save_exr(img, name):
     a = np.empty(img.size[0]*img.size[1]*4, np.float32); img.pixels.foreach_get(a); a = a.reshape(img.size[1], img.size[0], 4); np.save(OUT+name+'.npy', a[..., :3].astype(np.float32)); return a
 def select(objs):
@@ -66,6 +68,9 @@ if mode == 'bake':
         for m in o.data.materials:
             nt = m.node_tree; n = nt.nodes.get('BAKE') or nt.nodes.new('ShaderNodeTexImage'); n.name = 'BAKE'; n.image = img; nt.nodes.active = n
     def bake(o, spp, **k):
+        if GEO:
+            if o.data.color_attributes: n = len(o.data.vertices); o.data.color_attributes['Col'].data.foreach_set('color', np.tile(np.array([.5, .5, .5, 1], np.float32), n))
+            return
         s.cycles.samples = max(4, int(spp*q)); select([o]); t = time.time(); bpy.ops.object.bake(**k); print('baked', o.name, spp, round(time.time()-t), 's', flush=True)
     irr = dict(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
     N = 2048
@@ -73,10 +78,13 @@ if mode == 'bake':
         im = bpy.data.images.new(name, w, h, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Linear Rec.709'; o.data.uv_layers.active = o.data.uv_layers['LM']
         # textures must keep using the first set
         for l in o.data.uv_layers: l.active_render = l.name == 'UVMap'
-        target(o, im); bake(o, spp, uv_layer='LM', margin=5, margin_type='EXTEND', target='IMAGE_TEXTURES', **irr); save_exr(im, name)
+        target(o, im); bake(o, spp, uv_layer='LM', margin=5, margin_type='EXTEND', target='IMAGE_TEXTURES', **irr)
+        if GEO: np.save(OUT+name+'.npy', np.full((h, w, 3), .5, np.float32))
+        else: save_exr(im, name)
     for o, spp, k in ((vc, 72, irr), (cl, 110, dict(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION'}))):
         a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); o.data.color_attributes.active_color = a; bake(o, spp, target='VERTEX_COLORS', **k)
-    bpy.ops.wm.save_as_mainfile(filepath=OUT+'baked.blend', compress=False); print('saved', round(time.time()-t0))
+    bpy.ops.wm.save_as_mainfile(filepath=OUT+'baked.blend', compress=False); print('saved', round(time.time()-t0), flush=True)
+    if GEO: sys.exit(0)
     # what the rocket sees
     c = bpy.data.cameras.new('p'); c.type = 'PANO'; c.panorama_type = 'EQUIRECTANGULAR'; c.clip_end = 20000; co = bpy.data.objects.new('p', c); s.collection.objects.link(co); co.location = G2B @ Vector((0, 1.3, 0)); co.rotation_euler = (math.pi/2, 0, 0); s.camera = co
     s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; cycles(int(140*q), 1024, 512); s.render.filepath = OUT+'env.exr'; bpy.ops.render.render(write_still=True); print('env', round(time.time()-t0), flush=True)

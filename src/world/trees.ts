@@ -39,7 +39,7 @@ function crossed(H: number, W: number, levels: number[], uv: [number, number, nu
 }
 export async function firModel(bag: Bag): Promise<Model> {
   const [branch, bark, imp] = await Promise.all([bag.texture('sprites/fir_branch.webp', true), bag.pbr('pine_bark', { tint: '#b9a596' }), bag.texture('sprites/fir_far.webp', true).catch(() => null)]);
-  const mk = (map: THREE.Texture, tint: string, sway: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.5), roughness: .82 }), bag.sh, { sway, up: .15, translucent: .35 }));
+  const mk = (map: THREE.Texture, tint: string, sway: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(map === branch ? 2.6 : 3), roughness: .82 }), bag.sh, { sway, up: .3, translucent: .6, fill: .1 }));
   const leaf = mk(branch, '#c8e0a8', .012), far = imp ? mk(imp, '#ffffff', .012) : leaf, out: Model = [];
   ([[11, 13.5, 3.1, 0], [23, 17.5, 3.5, .15], [37, 9.2, 2.5, .05], [51, 15, 2.9, .75]] as const).forEach(([s, H, R, rg], i) => {
     const trunk = (sd: number) => bag.own(tube([V(0, -.6, 0), V(0, .25, 0), V(.04, H * .4, .03), V(0, H * .97, 0)], t => H * .0165 * (t < .05 ? 1.5 : 1.08 - t), sd, .9, .8));

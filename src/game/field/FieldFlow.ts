@@ -62,9 +62,9 @@ export class FieldFlow {
   private layOnRack(): void { const { rail, rack, root } = this.d; const f = rail.folded; root.add(f); f.position.copy(rack.position); f.position.y += rack.top; f.quaternion.setFromEuler(new THREE.Euler(Math.PI / 2, 0, rack.heading, 'YXZ')); f.rotation.set(0, 0, 0); f.quaternion.setFromAxisAngle(new V(0, 1, 0), rack.heading).multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), Math.PI / 2)); f.position.add(this.p.set(0, -rail.foldedLength / 2, 0).applyQuaternion(f.quaternion)); f.visible = true; }
   private standRocket(): void {
     const { model, stand, root } = this.d; const g = model.group; root.add(g); g.visible = true; const r = Math.max(...get().design.stages.map((q) => q.body.diameter)) / 2;
-    g.quaternion.setFromAxisAngle(new V(0, 1, 0), stand.heading).multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), Math.PI / 2)); g.position.copy(stand.position); g.position.y += Math.max(stand.top + r, model.maxRadius + 0.05); g.position.add(this.p.set(0, -(get().analysis?.stages[0]?.cg ?? model.length * 0.45), 0).applyQuaternion(g.quaternion));
+    g.quaternion.setFromAxisAngle(new V(0, 1, 0), stand.heading).multiply(new THREE.Quaternion().setFromAxisAngle(new V(1, 0, 0), Math.PI / 2)); g.position.copy(stand.position); g.position.y += Math.max(stand.top + r, model.maxRadius + 0.05); g.position.add(this.p.set(0, -(get().analysis?.stages[0]?.cg ?? model.length * 0.45), 0).applyQuaternion(g.quaternion)); const L = model.length, y = g.position.y; this.d.solids.soft.length = 0; this.d.solids.soft.push({ type: 'box', x: g.position.x + Math.sin(stand.heading) * L / 2, z: g.position.z + Math.cos(stand.heading) * L / 2, hx: model.maxRadius, hz: L / 2, rotation: stand.heading, y0: y - model.maxRadius, y1: y + model.maxRadius });
   }
-  private mountRocket(): void { const g = this.d.model.group; this.d.rail.boom.add(g); g.position.set(0, STANDOFF, 0); g.quaternion.identity(); g.visible = true; this.loaded = true; }
+  private mountRocket(): void { this.d.solids.soft.length = 0; const g = this.d.model.group; this.d.rail.boom.add(g); g.position.set(0, STANDOFF, 0); g.quaternion.identity(); g.visible = true; this.loaded = true; }
   private plantAt(p: THREE.Vector3, animate: boolean): void {
     const { rail, world, solids } = this.d; const l = get().launch; this.foot.copy(p); this.foot.y = world.heightAt(p.x, p.z) + FOOT_LIFT; set({ launch: { ...l, position: [this.foot.x, this.foot.y, this.foot.z] } });
     rail.setGhost(null); rail.group.visible = true; rail.place(this.foot, (x, z) => world.heightAt(x, z)); rail.setAim(l.tilt, l.azimuth); rail.setDeploy(animate ? 0 : 1); this.planted = true; this.holding = null; solids.extra.length = 0; solids.extra.push({ type: 'cylinder', x: this.foot.x, z: this.foot.z, radius: 0.32, y0: this.foot.y - 1, y1: this.foot.y + 6 });
@@ -90,7 +90,7 @@ export class FieldFlow {
 
   /** "take me there": the current errand, done */
   skip(): void {
-    if (this.anim) return; const { player, rail } = this.d; const near = (p: THREE.Vector3, r: number): void => { let bx = p.x, bz = p.z + r; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (this.d.solids.clear(x, z, 0.4) && !this.d.world.isWater(x, z)) { bx = x; bz = z; break; } } player.place(bx, bz, 0); player.face(p); this.d.follow.reset(player, player.heading + 0.42, 0.12); };
+    if (this.anim) { this.anim.t = Math.max(this.anim.t, this.anim.kind === 'load' ? LOAD - 0.05 : 1.15); return; } const { player, rail } = this.d; const near = (p: THREE.Vector3, r: number): void => { let bx = p.x, bz = p.z + r; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (this.d.solids.clear(x, z, 0.4) && !this.d.world.isWater(x, z)) { bx = x; bz = z; break; } } player.place(bx, bz, 0); player.face(p); this.d.follow.reset(player, player.heading + 0.42, 0.12); };
     this.d.blink(() => {
       switch (this.step) {
         case 'carryRail': { const s = this.bestSpot(); player.ch.setCarry(null); rail.folded.removeFromParent(); this.plantAt(s, false); near(this.foot, 2.4); this.startAim(); break; }
@@ -105,12 +105,12 @@ export class FieldFlow {
   private startAim(): void { this.d.player.frozen = true; this.go('aimRail'); this.d.input.wantLock = false; this.d.input.releaseLock(); const p = this.d.player.pos; this.aimYaw = Math.atan2(p.x - this.foot.x, p.z - this.foot.z) + 1.15; this.aimPitch = 0.1; this.aimZoom = 1; }
   private lockAim(): void { this.d.player.frozen = false; this.d.input.wantLock = true; handling('latch'); this.d.rail.kick(0.012); const pl = this.d.player; this.go(this.loaded ? 'walkBack' : 'fetchRocket'); pl.ch.play('thumbsUp'); if (!this.loaded) pl.face(this.d.stand.position); this.d.follow.reset(pl, pl.heading - 0.12); this.d.op.blend(0.9); }
   private takeRocket(): void {
-    const { model, player } = this.d; const s = get(), r = Math.max(...s.design.stages.map((q) => q.body.diameter)) / 2; player.ch.setCarry({ object: model.group, balance: s.analysis?.stages[0]?.cg ?? model.length * 0.45, length: model.length, radius: r, mass: s.analysis?.massWet ?? 5 }); this.holding = 'rocket'; this.go('loadRocket');
+    const { model, player } = this.d; const s = get(), r = Math.max(...s.design.stages.map((q) => q.body.diameter)) / 2; player.ch.setCarry({ object: model.group, balance: s.analysis?.stages[0]?.cg ?? model.length * 0.45, length: model.length, radius: r, mass: s.analysis?.massWet ?? 5 }); this.d.solids.soft.length = 0; this.holding = 'rocket'; this.go('loadRocket');
   }
   private startLoad(): void {
     const { model, player, root } = this.d; model.group.updateWorldMatrix(true, false); const from = model.group.matrixWorld.clone(); this.anim = { kind: 'load', t: 0, from, done: false }; this.holding = null; player.frozen = true; void root;
     player.ch.setCarry(null); this.d.root.attach(model.group); this.d.op.blend(0.7); handling('swing'); this.d.input.releaseLock();
-    const L = get().launch.railLength, reach = Math.sin(1.22) * L; this.loadSide = player.pos.x >= this.foot.x ? 1 : -1; this.loadEnd.set(this.foot.x + this.loadSide * (0.75 + get().design.stages[0].body.diameter), 0, this.foot.z - Math.min(reach, 3.2) - 0.2); player.goal = null;
+    const L = get().launch.railLength, reach = Math.sin(1.22) * L; this.loadSide = player.pos.x >= this.foot.x ? 1 : -1; this.loadEnd.set(this.foot.x + this.loadSide * (0.72 + get().design.stages[0].body.diameter), 0, this.foot.z - Math.min(reach, 5) * 0.62); player.goal = null;
   }
   private loadSide = 1; private loadEnd = new V();
 
@@ -164,7 +164,7 @@ export class FieldFlow {
     if (model.group.parent !== rail.boom) { rail.boom.updateWorldMatrix(true, false); this.m.copy(rail.boom.matrixWorld).multiply(this.m2.makeTranslation(0, y, 0)); if (on < 1) { this.m.decompose(this.p, this.quat, this.scl); const fp = this.q, fq = new THREE.Quaternion(); a.from.decompose(fp, fq, this.scl); fp.lerp(this.p, on); fp.y += Math.sin(on * Math.PI) * 0.25; fq.slerp(this.quat, on); model.group.position.copy(fp); model.group.quaternion.copy(fq); } else { this.m.decompose(model.group.position, model.group.quaternion, this.scl); } }
     if (k >= 1 && !a.done) { a.done = true; handling('latch'); rail.kick(0.02); } if (a.done && model.group.parent !== rail.boom) this.mountRocket();
     if (a.t - dt < 1.35 && a.t >= 1.35) handling('slideOn'); if (a.t - dt < 2.75 && a.t >= 2.75) handling('swing');
-    const s = this.shot, yaw = this.loadSide * 1.15; const mid = Math.min(L, 4) * 0.5; s.target.set(this.foot.x, this.foot.y + lerp(0.9, mid + 0.2, up), this.foot.z - mid * (1 - up) * 0.9); const R = 3.4 + Math.min(L, 6) * 0.95; s.pos.set(this.foot.x + Math.sin(yaw) * R, this.foot.y + lerp(1.5, 0.9, up), this.foot.z + Math.cos(yaw) * R * 0.75); const g = this.d.world.heightAt(s.pos.x, s.pos.z) + 0.5; if (s.pos.y < g) s.pos.y = g; s.fov = 44; void smoothstep;
+    const s = this.shot, yaw = -this.loadSide * 1.15; const mid = Math.min(L, 4) * 0.5; s.target.set(this.foot.x, this.foot.y + lerp(0.9, mid + 0.2, up), this.foot.z - mid * (1 - up) * 0.9); const R = 3.4 + Math.min(L, 6) * 0.95; s.pos.set(this.foot.x + Math.sin(yaw) * R, this.foot.y + lerp(1.5, 0.9, up), this.foot.z + Math.cos(yaw) * R * 0.75); const g = this.d.world.heightAt(s.pos.x, s.pos.z) + 0.5; if (s.pos.y < g) s.pos.y = g; s.fov = 44; void smoothstep;
     if (a.t >= LOAD) { this.anim = null; rail.setLowered(0, 0); rail.kick(0.014); audio.ui('success'); player.frozen = false; player.ch.play('thumbsUp'); this.d.input.wantLock = true; this.d.follow.reset(player, Math.atan2(this.foot.x - player.pos.x, this.foot.z - player.pos.z) + 0.4, 0.1); this.go('walkBack'); op.blend(1); } return s;
   }
   /** beacons, arrows and rings out of the picture */

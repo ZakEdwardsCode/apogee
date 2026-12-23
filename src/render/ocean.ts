@@ -103,6 +103,7 @@ void main() {
   body += vec3(0.02, 0.16, 0.13) * E * pow(max(dot(V, -vec3(hzSun.x, 0.0, hzSun.z)), 0.0), 3.0) * clamp(vH * 1.6, 0.0, 0.6) * 0.5;
   // ---- far out, take the colour of the real sea floor seen from orbit
   float rp = length(p), far = oFarHalf > 0.0 ? smoothstep(12000.0, 44000.0, rp) : smoothstep(5000.0, 17000.0, rp);
+  far = max(far, smoothstep(16000.0, 45000.0, hzAlt));
   if (far > 0.0) { vec4 al = planetAlbedo(p, dist); body = mix(body, al.rgb / 3.14159 * light, far); }
   // ---- surface
   float F = 0.02 + 0.98 * pow(1.0 - nv, 5.0 * exp(-2.69 * alpha)) / (1.0 + 22.7 * pow(alpha, 1.5));

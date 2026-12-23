@@ -17,7 +17,7 @@ export function install(game: Game): void {
     async go(p: Phase): Promise<void> { emit('go', { phase: p }); await quiet(); },
     async field(site: SiteId = 'coast', hour?: number): Promise<void> { const l = makeLaunch(site); if (hour !== undefined) l.timeOfDay = hour; set({ launch: l }); await api.go('field'); },
     /** do the walking in one go, up to a field step */
-    async toStep(step: string): Promise<void> { for (let i = 0; i < 8 && get().fieldStep !== step; i++) { game.skipStep(); await quiet(); } },
+    async toStep(step: string): Promise<void> { for (let i = 0; i < 8 && get().fieldStep !== step; i++) { game.skipStep(); await quiet(); api.step(0.1); } },
     async walkTo(x: number, z: number, limit = 90): Promise<number> { const p = game.site!.player; p.goal = p.pos.clone().set(x, 0, z); let t = 0; while (p.goal && t < limit) { api.step(0.25); t += 0.25; await quiet(); } return Math.hypot(p.pos.x - x, p.pos.z - z); },
     use(): void { emit('interact'); api.step(0.1); },
     async armed(site: SiteId = 'coast', hour?: number): Promise<void> { await api.field(site, hour); await api.toStep('ready'); game.skipStep(); await quiet(); },

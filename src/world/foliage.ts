@@ -29,7 +29,7 @@ export function bladeClump(seed: number, blades: number, segs: number, spread: n
 /** little open flower heads on stalks, for the middle distance */
 export function flowerHeads(seed: number, n: number, spread: number, size: number): THREE.BufferGeometry {
   const r = rng(seed), p: number[] = [], nn: number[] = [], u: number[] = [], ix: number[] = [];
-  for (let k = 0; k < n; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * spread, x = Math.cos(a) * d, z = Math.sin(a) * d, y = .7 + r() * .4, s = size * (.7 + r() * .6), tx = (r() - .5) * .9, tz = (r() - .5) * .9, o = p.length / 3; p.push(x, y - s * .12, z); nn.push(tx * .4, 1, tz * .4); u.push(r(), 0); const m = 6; for (let i = 0; i < m; i++) { const q = i / m * 6.28, dx = Math.cos(q) * s, dz = Math.sin(q) * s; p.push(x + dx, y + dx * tx + dz * tz, z + dz); nn.push(tx * .4, 1, tz * .4); u.push(u[o * 2]!, 1); } for (let i = 0; i < m; i++) ix.push(o, o + 1 + (i + 1) % m, o + 1 + i); }
+  for (let k = 0; k < n; k++) { const a = r() * 6.28, d = Math.sqrt(r()) * spread, x = Math.cos(a) * d, z = Math.sin(a) * d, y = .7 + r() * .4, s = size * (.7 + r() * .6), tx = (r() - .5) * .9, tz = (r() - .5) * .9, o = p.length / 3; const m = 5, id = r(); for (let i = 0; i < m; i++) { const q = i / m * 6.28, dx = Math.cos(q) * s, dz = Math.sin(q) * s; p.push(x + dx, y + dx * tx + dz * tz, z + dz); nn.push(tx * .4, 1, tz * .4); u.push(id, 1); } for (let i = 2; i < m; i++) ix.push(o, o + i, o + i - 1); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(p, 3)); g.setAttribute('normal', new THREE.Float32BufferAttribute(nn, 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(u, 2)); g.setIndex(ix); return g;
 }
 const VERT = (s: CoverSpec) => /* glsl */ `
@@ -73,6 +73,7 @@ export class Cover {
         .replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.74));')
         .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n { float b = max(0.0, dot(normalize(vViewPosition), -directionalLights[0].direction)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.2, 1.15, 0.45) * directionalLights[0].color * wLit * (0.12 + 0.75 * b * b * b * b) * smoothstep(0.1, 0.9, vH) * 0.55 * RECIPROCAL_PI; }\n#endif`)
         .replace('#include <aomap_fragment>', 'reflectedLight.indirectDiffuse *= mix(0.55, 1.0, vH); reflectedLight.indirectSpecular *= vH * 0.5;');
+      else if (s.material.side === THREE.DoubleSide) fs = fs.replace('#include <normal_fragment_maps>', 'normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), 0.7));').replace('#include <lights_fragment_end>', '#include <lights_fragment_end>\nreflectedLight.indirectDiffuse *= 1.35;');
       else if (s.tint) fs = fs.replace('#include <color_fragment>', '#include <color_fragment>\n{ float lm = dot(diffuseColor.rgb, vec3(0.33)); diffuseColor.rgb = mix(diffuseColor.rgb, vTint * lm * 3.0, 0.75) * (0.8 + 0.4 * vRnd); }');
       sh.fragmentShader = fs; sunPatch(sh, 'vLit');
     });

@@ -38,14 +38,14 @@ const earthAir = (haze: number): AirLook => ({
 export const LOOKS: Record<SiteId, SiteLook> = {
   coast: {
     radius: SITES.coast.radius, elevation: 0, air: earthAir(0.9), ground: [0.3, 0.42, 0.4],
-    clouds: { base: 1250, top: 2350, cover: 0.5, density: 0.045, sheet: 0, cirrus: 0.3, cirrusAlt: 9500, tile: 13000 },
+    clouds: { base: 1250, top: 2350, cover: 0.5, density: 0.045, sheet: 0, cirrus: 0.45, cirrusAlt: 9500, tile: 13000 },
     map: { gain: [1.35, 1.45, 1.4], saturation: 1.08, deep: [0.004, 0.03, 0.075] },
     sunTilt: 0.38, ambient: [0.55, 0.95, 1.6], ev: 0, night: [0.003, 0.0065, 0.016], skyGain: 1.65, skySat: 1.16, ocean: true, seaLevel: 0,
     saturation: 1.12, warmth: 0.0, duskEv: 1.4, nightEv: 0.75,
   },
   desert: {
     radius: SITES.desert.radius, elevation: 1250, air: earthAir(1.3), ground: [0.5, 0.29, 0.17],
-    clouds: { base: 2100, top: 3200, cover: 0.3, density: 0.045, sheet: 0, cirrus: 0.28, cirrusAlt: 9000, tile: 14500 },
+    clouds: { base: 2100, top: 3200, cover: 0.3, density: 0.045, sheet: 0, cirrus: 0.42, cirrusAlt: 9000, tile: 14500 },
     map: { gain: [1.34, 1.22, 0.86], saturation: 1.12, deep: [0.01, 0.04, 0.07] },
     sunTilt: 0.35, ambient: [0.6, 0.8, 1.15], ev: 0.4, night: [0.003, 0.006, 0.014], skyGain: 1.6, skySat: 1.14, ocean: false, seaLevel: 0,
     saturation: 1.12, warmth: 0.05, duskEv: 1.4, nightEv: 0.75,
