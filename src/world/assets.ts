@@ -1,0 +1,54 @@
+/** Loading helpers: small GLBs with v<variant>_l<lod> nodes, prop PBR sets, sprites. Everything made through a Bag is freed with it. */
+import * as THREE from 'three';
+import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
+import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
+import { ASSETS } from './heightfield';
+import { patch, propMaterial, type Shared } from './shared';
+
+export interface Part { geometry: THREE.BufferGeometry; material: THREE.Material }
+/** [variant][lod] -> parts */
+export type Model = Part[][][];
+export interface LeafOpt { sway?: number; tint?: THREE.ColorRepresentation; translucent?: number; up?: number }
+
+function toFloat(g: THREE.BufferGeometry): THREE.BufferGeometry {   // quantised attributes cannot take a baked transform
+  const o = new THREE.BufferGeometry(); for (const [k, a] of Object.entries(g.attributes)) { const n = a.itemSize, f = new Float32Array(a.count * n); for (let i = 0; i < a.count; i++) for (let j = 0; j < n; j++) f[i * n + j] = a.getComponent(i, j); o.setAttribute(k, new THREE.BufferAttribute(f, n)); }
+  if (g.index) o.setIndex(new THREE.BufferAttribute(g.index.array.slice(), 1)); return o;
+}
+/** Leaves: normals lean to the sky, light glows through from behind, mips keep their coverage. */
+export function leafMaterial(m: THREE.MeshStandardMaterial, sh: Shared, o: LeafOpt = {}): THREE.MeshStandardMaterial {
+  m.side = THREE.DoubleSide; m.transparent = false; m.alphaTest = .38; m.depthWrite = true; m.metalness = 0; const up = o.up ?? .5, tr = o.translucent ?? .45;
+  patch(m, `wleaf${up}_${tr}`, {}, s => {
+    s.fragmentShader = s.fragmentShader.replace('#include <alphatest_fragment>', '#ifdef USE_MAP\n { vec2 q = vMapUv * vec2(textureSize(map, 0)); float l = 0.5 * log2(max(dot(dFdx(q), dFdx(q)), dot(dFdy(q), dFdy(q)))); diffuseColor.a *= 1.0 + max(0.0, l) * 0.32; }\n#endif\n#include <alphatest_fragment>')
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>\n normal = normalize(mix(normal, normalize((viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz), ${up.toFixed(2)}));`)
+      .replace('#include <lights_fragment_end>', `#include <lights_fragment_end>\n#if NUM_DIR_LIGHTS > 0\n { float b = max(0.0, dot(normalize(vViewPosition), -directionalLights[0].direction)); reflectedLight.directDiffuse += diffuseColor.rgb * vec3(1.15, 1.2, 0.55) * directionalLights[0].color * wLit * (0.10 + 0.55 * b * b * b) * ${tr.toFixed(2)} * RECIPROCAL_PI; }\n#endif`);
+  });
+  return propMaterial(m, sh, { sway: o.sway ?? .05 });
+}
+export class Bag {
+  private things: { dispose(): void }[] = []; private gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); private tl = new THREE.TextureLoader(); private mats = new Map<string, THREE.MeshStandardMaterial>();
+  constructor(readonly sh: Shared) {}
+  own<T extends { dispose(): void }>(t: T): T { this.things.push(t); return t; }
+  async texture(path: string, srgb: boolean, repeat = false): Promise<THREE.Texture> {
+    const t = await this.tl.loadAsync(ASSETS + path); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return this.own(t);
+  }
+  async model(id: string, o: { leaf?: LeafOpt; tint?: THREE.ColorRepresentation; rough?: number; norm?: boolean } = {}): Promise<Model> {
+    const g = await this.gl.loadAsync(`${ASSETS}models/${id}.glb`), out: Model = [], done = new Set<THREE.Material>(); g.scene.updateMatrixWorld(true);
+    g.scene.traverse(n => { const m = n as THREE.Mesh; if (!m.isMesh) return; let p: THREE.Object3D | null = m, k: RegExpMatchArray | null = null; while (p && !(k = p.name.match(/^v(\d+)_l(\d)/))) p = p.parent; if (!k) return;
+      const geo = this.own(toFloat(m.geometry)); geo.applyMatrix4(m.matrixWorld); if (!geo.attributes.normal) geo.computeVertexNormals(); const mat = m.material as THREE.MeshStandardMaterial;
+      if (!done.has(mat)) { done.add(mat); this.own(mat); for (const t of [mat.map, mat.normalMap, mat.roughnessMap]) if (t) { t.anisotropy = 4; this.own(t); } if (o.tint) mat.color.set(o.tint); if (o.rough !== undefined) mat.roughness = o.rough; if (o.leaf) { if (o.leaf.tint) mat.color.set(o.leaf.tint); leafMaterial(mat, this.sh, o.leaf); } else propMaterial(mat, this.sh); }
+      ((out[+k[1]!] ??= [])[+k[2]!] ??= []).push({ geometry: geo, material: mat }); });
+    const box = new THREE.Box3(), c = new THREE.Vector3(), s = new THREE.Vector3(), vs = out.filter(Boolean);   // stand every variant on its own origin; norm = widest side one metre
+    for (const v of vs) { box.makeEmpty(); for (const p of v[0]!) { p.geometry.computeBoundingBox(); box.union(p.geometry.boundingBox!); } box.getCenter(c); box.getSize(s); const k = o.norm ? 1 / Math.max(s.x, s.z) : 1; for (const l of v) for (const p of l) { p.geometry.translate(-c.x, o.norm ? -box.min.y : 0, -c.z); if (k !== 1) p.geometry.scale(k, k, k); } }
+    return vs;
+  }
+  /** scanned PBR set; textures repeat, meshes give UVs in metres / `size` */
+  async pbr(id: string, o: { tint?: THREE.ColorRepresentation; rough?: number; metal?: number; bump?: number } = {}): Promise<THREE.MeshStandardMaterial> {
+    const key = id + JSON.stringify(o), e = this.mats.get(key); if (e) return e;
+    const [map, normalMap, roughnessMap] = await Promise.all([this.texture(`tex/${id}_c.webp`, true, true), this.texture(`tex/${id}_n.webp`, false, true), this.texture(`tex/${id}_r.webp`, false, true)]);
+    const m = new THREE.MeshStandardMaterial({ map, normalMap, roughnessMap, color: o.tint ?? '#fff', roughness: o.rough ?? 1, metalness: o.metal ?? 0 }); m.normalScale.setScalar(o.bump ?? 1); this.mats.set(key, m); return propMaterial(this.own(m), this.sh);
+  }
+  paint(color: THREE.ColorRepresentation, rough = .45, metal = 0, extra: Partial<THREE.MeshStandardMaterialParameters> = {}): THREE.MeshStandardMaterial {
+    const key = [color, rough, metal, JSON.stringify(extra)].join(), e = this.mats.get(key); if (e) return e; const m = new THREE.MeshStandardMaterial({ color, roughness: rough, metalness: metal, ...extra }); this.mats.set(key, m); return propMaterial(this.own(m), this.sh);
+  }
+  dispose(): void { this.things.forEach(t => t.dispose()); this.things.length = 0; this.mats.clear(); }
+}

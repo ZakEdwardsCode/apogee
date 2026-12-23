@@ -1,0 +1,116 @@
+/** Runs the show: one renderer, one loop, and the trips between the workshop, the launch sites and the report. */
+import * as THREE from 'three';
+import type { FrameCtx, Quality } from '@/core/contracts';
+import { SITES } from '@/core/sites';
+import { get, on, set, useGame, type Phase } from '@/core/store';
+import type { FlightRecord, SiteId } from '@/core/types';
+import { audio, music } from '@/audio';
+import { db } from '@/data';
+import { autoQuality, Engine } from '@/render';
+import { setUiSound, toast } from '@/ui/kit';
+import { freshAnalysis, startAnalysis } from './analysis';
+import { CameraOperator } from './camera/Shot';
+import type { Character } from './character/Character';
+import { Input } from './input';
+import { loadCharacter, loadSite, loadWorldModule, makeVfx, makeWorkshop } from './modules';
+import { FADE_MS, nextFrame, useShell, wait } from './shell';
+import type { SiteStage } from './stage/SiteStage';
+import type { WorkshopStage } from './stage/WorkshopStage';
+
+const OUT: Phase[] = ['field', 'armed', 'flight', 'results'], TIERS: Quality[] = ['low', 'medium', 'high', 'ultra'];
+
+export class Game {
+  engine!: Engine; input!: Input; op!: CameraOperator; shop: WorkshopStage | null = null; site: SiteStage | null = null; private character: Character | null = null;
+  private ctx!: FrameCtx; private raf = 0; private last = 0; private time = 0; private stage: 'shop' | 'site' | 'none' = 'none'; private frozen = false; private off: (() => void)[] = []; private busy: Promise<void> = Promise.resolve(); private slow = 0; private returnTo: Phase | null = null;
+  /** the debug hooks drive the clock themselves */
+  manual = false; private lostContext = false; private phase: Phase = 'title'; private walkedOnce = false; private siteLoad: Promise<unknown> | null = null; private freezeAfter = 0;
+
+  constructor(private canvas: HTMLCanvasElement) {}
+
+  async boot(): Promise<void> {
+    const s = get(); const auto = s.settings.quality === 'auto'; this.engine = new Engine(this.canvas, { quality: auto ? undefined : s.settings.quality as Quality }); if (auto) this.engine.setQuality(autoQuality(this.engine.renderer)); this.input = new Input(this.canvas); this.op = new CameraOperator(this.engine.camera); this.engine.reducedMotion = s.settings.reducedMotion;
+    this.ctx = { dt: 0, time: 0, camera: this.engine.camera, quality: this.engine.quality }; setUiSound((x) => audio.ui(x)); audio.setVolume(s.settings.volume, s.settings.music);
+    const wake = (): void => audio.unlock(); for (const e of ['pointerdown', 'keydown', 'touchend'] as const) { addEventListener(e, wake, { passive: true }); this.off.push(() => removeEventListener(e, wake)); }
+    const size = (): void => { this.engine.resize(innerWidth, innerHeight); if (this.frozen) this.freezeAfter = 2; }; size(); addEventListener('resize', size); this.off.push(() => removeEventListener('resize', size));
+    this.canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); this.lostContext = true; useShell.setState({ error: { title: 'The picture went to sleep', text: 'Your graphics chip dropped the game, usually because something else needed it. Your rockets and flights are safe.', reload: true } }); });
+    this.off.push(startAnalysis(), useGame.subscribe((q) => q.settings, (q, p) => { audio.setVolume(q.volume, q.music); this.engine.reducedMotion = q.reducedMotion; if (q.quality !== p.quality) this.quality(q.quality === 'auto' ? autoQuality(this.engine.renderer) : q.quality); }),
+      useGame.subscribe((q) => q.phase, (p) => { if (p !== this.phase) this.external(p); }), on('go', ({ phase }) => this.go(phase)), on('startCountdown', () => { this.site?.startCountdown(this.walkedOnce ? 5 : 10); this.walkedOnce = true; }), on('abort', () => this.site?.abort()), on('skipFlight', () => this.fade(() => this.site?.skip())), on('relaunch', () => this.relaunch()),
+      on('replay', ({ flight }) => this.replay(flight)), on('exitReplay', () => { if (this.returnTo) { const r = this.returnTo; this.returnTo = null; this.go(r); } }), on('framePart', ({ part }) => this.shop?.framePart(part)), on('photo', () => this.photo()), useGame.subscribe((q) => q.launch.site, () => this.preload()));
+    this.input.onKey = (c) => { if (c === 'KeyC' && get().phase === 'flight') { const m = ['chase', 'tracking', 'onboard', 'free', 'pad'] as const; set({ cameraMode: m[(m.indexOf(get().cameraMode) + 1) % m.length] }); } if (c === 'KeyP') this.photo(); };
+    void db.ready?.().catch(() => { /* the game works without a shelf */ });
+    this.progress('Opening the workshop', 0.1); await this.openShop((k) => this.progress('Opening the workshop', 0.1 + k * 0.8)); this.progress('Opening the workshop', 1); this.enterShop('title'); this.start(); await nextFrame(); await nextFrame(); set({ loading: null }); useShell.setState({ cover: 'clear', booted: true });
+  }
+  private progress(label: string, progress: number): void { set({ loading: { label, progress: Math.min(1, progress) } }); }
+  private quality(q: Quality): void { this.engine.setQuality(q); this.ctx.quality = q; if (this.frozen) this.freezeAfter = 2; }
+  private async openShop(p: (k: number) => void): Promise<void> { if (this.shop) return; const [w, { WorkshopStage }] = await Promise.all([makeWorkshop(this.engine, p), import('./stage/WorkshopStage')]); freshAnalysis(); this.shop = new WorkshopStage(w, this.engine, this.input, this.op); }
+
+  /* ---------- trips ---------- */
+  private async run(job: () => Promise<void> | void): Promise<void> { this.busy = this.busy.then(async () => { try { await job(); } catch (e) { console.error(e); set({ loading: null }); useShell.setState({ cover: 'clear' }); toast('That did not load. Check the connection and try again.', { kind: 'bad' }); } }); return this.busy; }
+  settled(): Promise<void> { return this.busy; }
+  /** sheet down, change, sheet up */
+  fade(fn: () => void | Promise<void>): Promise<void> { return this.run(async () => { useShell.setState({ cover: 'fade' }); await wait(this.manual ? 0 : FADE_MS); try { await fn(); } finally { this.input.flush(); await nextFrame(); await nextFrame(); useShell.setState({ cover: 'clear' }); } }); }
+  private setPhase(p: Phase, more: Partial<ReturnType<typeof get>> = {}): void { this.phase = p; set({ ...more, phase: p }); }
+  /** some panels change the phase in the store themselves */
+  private external(p: Phase): void { const from = this.phase; this.phase = p; if (p === 'field' && from === 'armed') { this.site?.leaveArmed(); return; } this.phase = from; set({ phase: from }); this.go(p); }
+
+  go(p: Phase): void {
+    if (p !== 'results') this.returnTo = null;
+    switch (p) {
+      case 'title': case 'workshop': if (this.stage === 'shop') { void this.run(() => this.enterShop(p)); } else void this.fade(() => this.enterShop(p)); break;
+      case 'site': void this.run(() => { this.setPhase('site'); this.freeze(true); this.preload(); }); break;
+      case 'logbook': void this.run(() => { this.setPhase('logbook'); this.freeze(true); music('logbook'); }); break;
+      case 'field': void this.run(() => this.enterField()); break;
+      case 'armed': void this.run(() => { if (this.site) { this.setPhase('armed'); this.site.enterArmed(); } }); break;
+      default: break;
+    }
+  }
+  private enterShop(p: 'title' | 'workshop'): void { this.freeze(false); this.leaveSite(); this.stage = 'shop'; this.setPhase(p, { snap: null, prompt: null, countdown: null }); this.engine.setMode('indoor'); this.shop!.enter(p === 'title'); music(p === 'title' ? 'title' : null); audio.ambience('workshop', 0); }
+  private leaveSite(): void { if (this.stage !== 'site') return; const s = this.site; if (s) { s.group.visible = false; s.quiet(); } this.engine.nearOverride = null; this.engine.setExposure(0); this.input.wantLock = false; this.input.releaseLock(); }
+  private preload(): void { if (this.phase !== 'site') return; clearTimeout(this.preT); this.preT = window.setTimeout(() => { if (this.phase !== 'site' || this.stage === 'none') return; void Promise.all([loadSite(), loadWorldModule(), this.getCharacter()]).catch(() => { /* tried again on the way out */ }); }, 500); }
+  private preT = 0;
+  private async getCharacter(): Promise<Character> { return (this.character ??= await (await loadCharacter()).Character.load()); }
+
+  /** make sure the right place is loaded, with a progress bar if it is not */
+  private async openSite(id: SiteId): Promise<SiteStage> {
+    const { launch } = get(), name = SITES[id].name;
+    if (!this.site || this.site.site !== id) {
+      this.progress(`Travelling to ${name}`, 0.02); useShell.setState({ cover: 'load' }); await wait(this.manual ? 0 : FADE_MS); this.freeze(false); this.shop?.leave(); this.site?.dispose(); this.site = null; this.stage = 'none'; this.engine.setMode('outdoor');
+      const p = (k: number): void => this.progress(`Travelling to ${name}`, k); const [{ SiteStage }, { loadWorld }, character] = await Promise.all([loadSite(), loadWorldModule(), this.getCharacter()]); p(0.12); await this.engine.environment.setSite(id, launch.timeOfDay, launch.weather); p(0.3); let vfx = await makeVfx(this.engine); p(0.36);
+      const world = await loadWorld(id, this.engine.environment, (k) => p(0.36 + k * 0.56)); freshAnalysis(); this.site = new SiteStage({ engine: this.engine, input: this.input, op: this.op, world, vfx, character, blink: (f) => void this.fade(f), arm: () => { this.setPhase('armed'); this.site!.enterArmed(); music('field'); }, liftOff: () => { this.setPhase('flight'); this.site!.enterFlight(); music('flight'); }, finished: (r, t) => void this.finish(r, t) }); p(0.95); this.fresh = true;
+    } else { this.shop?.leave(); this.engine.setMode('outdoor'); await this.engine.environment.setSite(id, launch.timeOfDay, launch.weather); }
+    this.freeze(false); this.shop?.leave(); this.site.group.visible = true; this.stage = 'site'; this.engine.setFocus(null); audio.ambience(id, launch.weather.windSpeed); return this.site;
+  }
+  private fresh = false;
+  private async enterField(): Promise<void> {
+    const id = get().launch.site; const quick = this.site?.site === id; if (quick) { useShell.setState({ cover: 'fade' }); await wait(this.manual ? 0 : FADE_MS); }
+    const st = await this.openSite(id); this.setPhase('field', { fieldStep: 'carryRail', snap: null, countdown: null, events: [] }); freshAnalysis(); st.enterField(true); music(null); await this.settle(); 
+  }
+  /** a few frames behind the sheet, so shaders are ready and the sky has formed */
+  private async settle(): Promise<void> { this.fresh = false; const n = this.manual ? 1 : 3; for (let i = 0; i < n; i++) { this.frame(1 / 60); await nextFrame(); } this.input.flush(); set({ loading: null }); useShell.setState({ cover: 'clear' }); }
+  private relaunch(): void { void this.fade(async () => { const last = get().lastFlight; if (last && this.returnTo && last.design.id + last.design.updatedAt !== get().design.id + get().design.updatedAt) set({ design: structuredClone(last.design) }); this.returnTo = null; const l = last && last.launch.site === get().launch.site ? last.launch : get().launch; set({ launch: { ...get().launch, position: l.position, tilt: l.tilt, azimuth: l.azimuth, railLength: l.railLength, weather: { ...get().launch.weather }, seed: (get().launch.seed % 9973) + 1 } }); const st = await this.openSite(get().launch.site); freshAnalysis(); this.setPhase('armed', { snap: null, events: [], countdown: null }); st.rearm(); music('field'); set({ loading: null }); }); }
+  private async finish(r: FlightRecord, thumb: string | undefined): Promise<void> {
+    await this.fade(async () => { const st = this.site!; set({ lastFlight: r }); this.setPhase('results', { snap: null }); st.enterResults(r, get().analysis, false); let t = thumb; if (!t) { st.update({ ...this.ctx, dt: 1 / 60 }); t = st.lateThumbnail(); } music('results'); void db.saveFlight(r, t || undefined).catch(() => toast('That flight could not be saved in this browser.', { kind: 'bad' })); });
+  }
+  private replay(f: FlightRecord): void {
+    if (this.phase === 'results' && get().lastFlight?.id === f.id) return; const back = this.phase === 'logbook' ? 'logbook' as const : null;
+    void this.run(async () => { useShell.setState({ cover: this.site?.site === f.launch.site ? 'fade' : 'load' }); await wait(this.manual ? 0 : FADE_MS); const keep = get().launch; set({ launch: { ...f.launch } }); const st = await this.openSite(f.launch.site); set({ launch: { ...keep, site: f.launch.site, position: f.launch.position }, lastFlight: f }); this.setPhase('results', { snap: null }); st.enterResults(f, null, true); this.returnTo = back; music('results'); await this.settle(); });
+  }
+  private photo(): void { if (this.stage === 'none') return; try { const a = document.createElement('a'); a.href = this.engine.capture(1920, 1080); a.download = `apogee-${get().design.name.toLowerCase().replace(/[^a-z0-9]+/g, '-') || 'rocket'}.jpg`; a.click(); useShell.setState({ flash: useShell.getState().flash + 1 }); } catch { toast('The photo did not come out.', { kind: 'bad' }); } }
+  skipStep(): void { if (this.phase === 'field') this.site?.flow.skip(); }
+
+  /* ---------- the loop ---------- */
+  /** behind full-page screens the last picture stays up, softened, and the graphics chip rests */
+  private freeze(f: boolean): void { this.frozen = f; this.freezeAfter = 0; document.documentElement.classList.toggle('gx-still', f); }
+  frame(dt: number): void {
+    if (this.lostContext) return; this.time += dt; const c = this.ctx; c.dt = dt; c.time = this.time; c.quality = this.engine.quality; this.input.poll(dt);
+    if (this.stage === 'shop') this.shop?.update(c); else if (this.stage === 'site') this.site?.update(c); else return; this.engine.render(c);
+  }
+  start(): void { cancelAnimationFrame(this.raf); this.last = performance.now(); const f = (now: number): void => { this.raf = requestAnimationFrame(f); if (this.manual || document.hidden) { this.last = now; return; } const raw = (now - this.last) / 1000; this.last = now; if (this.frozen && this.freezeAfter-- <= 0) return; this.watch(raw); this.frame(Math.min(0.1, Math.max(0, raw))); }; this.raf = requestAnimationFrame(f); }
+  /** far too slow even at the lowest resolution: step the tier down */
+  private watch(raw: number): void {
+    if (get().settings.quality !== 'auto' || raw > 1 || useShell.getState().cover !== 'clear') return; this.slow = raw > 1 / 26 ? this.slow + raw : Math.max(0, this.slow - raw * 2); if (this.slow > 5) { this.slow = 0; const i = TIERS.indexOf(this.engine.quality); if (i > 0) this.quality(TIERS[i - 1]); }
+  }
+  dispose(): void { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.site?.dispose(); this.shop?.dispose(); this.character?.dispose(); this.input.dispose(); this.engine.dispose(); void THREE; void this.siteLoad; void this.fresh; }
+}
+/** does this browser have what the picture needs? */
+export function canDraw(): boolean { try { const c = document.createElement('canvas').getContext('webgl2'); if (!c) return false; c.getExtension('WEBGL_lose_context')?.loseContext(); return true; } catch { return false; } }

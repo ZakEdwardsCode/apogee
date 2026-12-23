@@ -1,0 +1,3 @@
+# Sign-up is called before anyone has a session, and publishable keys are not JWTs.
+[functions.signup]
+verify_jwt = false

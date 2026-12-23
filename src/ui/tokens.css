@@ -1,0 +1,10 @@
+:root {
+  --paper: #ffffff; --sheet: #f1f5fb; --ink: #14213d; --ink-2: #4a5878; --ink-3: #64708d; --line: #d5deec;
+  --orange: #ff5a1f; --orange-ink: #c23a06; --sky: #1f8fff; --sky-ink: #0b62bd; --sun: #ffc61a; --leaf: #17a865; --leaf-ink: #0b7a46;
+  --berry: #e5295f; --violet: #7a4dff;
+  /* force/quantity colours, identical in charts, arrows and equations */
+  --q-thrust: #ff5a1f; --q-drag: #e5295f; --q-weight: #7a4dff; --q-lift: #17a865; --q-velocity: #1f8fff; --q-altitude: #0b62bd; --q-mass: #a36a00;
+  --font: 'Rubik Variable', system-ui, sans-serif; --mono: 'Spline Sans Mono Variable', ui-monospace, monospace;
+  --r: 14px; --r-s: 9px;
+  --shadow: 0 1px 0 #14213d14, 0 10px 28px -8px #14213d3d;
+}

@@ -1,0 +1,1 @@
+[{ "id": "RobotExpressive", "file": "engineer-rig.glb", "author": "Tomás Laulhé (Quaternius); glTF conversion by Don McCurdy", "licence": "CC0 1.0", "url": "https://github.com/mrdoob/three.js/tree/dev/examples/models/gltf/RobotExpressive", "note": "Skeleton and animation clips only. All surfaces are generated in src/game/character/body.ts." }]

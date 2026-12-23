@@ -1,0 +1,22 @@
+import * as THREE from 'three';
+import '@fontsource-variable/rubik';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { Character } from '@/game/character/Character';
+import { Rail, STANDOFF } from '@/game/field/Rail';
+import { RocketModel } from '@/rocket/model';
+import { makeDefaultDesign } from '@/core/defaults';
+const r = new THREE.WebGLRenderer({ antialias: true }); r.setSize(innerWidth, innerHeight); r.shadowMap.enabled = true; r.toneMapping = THREE.ACESFilmicToneMapping; r.toneMappingExposure = 0.8; document.body.append(r.domElement);
+const s = new THREE.Scene(); s.background = new THREE.Color('#9fd0f5'); s.environment = new THREE.PMREMGenerator(r).fromScene(new RoomEnvironment(), 0.04).texture; s.environmentIntensity = 0.7;
+const l = new THREE.DirectionalLight(0xfff3dd, 3.4); l.position.set(4, 7, 6); l.castShadow = true; l.shadow.mapSize.set(2048, 2048); Object.assign(l.shadow.camera, { left: -6, right: 6, top: 6, bottom: -6 }); l.shadow.normalBias = 0.01; s.add(l);
+const gr = (x: number, z: number): number => 0.12 * Math.sin(x * 0.7) + 0.05 * Math.cos(z);
+const fg = new THREE.PlaneGeometry(40, 40, 160, 160).rotateX(-Math.PI / 2); { const p = fg.attributes.position as THREE.BufferAttribute; for (let i = 0; i < p.count; i++) p.setY(i, gr(p.getX(i), p.getZ(i))); fg.computeVertexNormals(); }
+const f = new THREE.Mesh(fg, new THREE.MeshStandardMaterial({ color: '#7da04a', roughness: 1 })); f.receiveShadow = true; s.add(f);
+const c = new THREE.PerspectiveCamera(28, innerWidth / innerHeight, 0.05, 100); await document.fonts.load('800 92px "Rubik Variable"');
+const rk = new RocketModel(); rk.setDesign(makeDefaultDesign());
+const rail = new Rail(); rail.setSpec({ length: 4, offset: rk.railOffset, radius: 0.05, mass: 5 }); rail.place(new THREE.Vector3(0, gr(0, 0) + 0.18, 0), gr); rail.setAim(0.08, 0.6); rail.group.visible = true; s.add(rail.group); rk.group.position.y = STANDOFF; rail.boom.add(rk.group);
+const g2 = new Rail(); g2.setSpec({ length: 3, offset: 0.06, radius: 0.05, mass: 5 }); g2.place(new THREE.Vector3(-2.6, gr(-2.6, 0) + 0.18, 0), gr); g2.setGhost(true); g2.group.visible = true; s.add(g2.group);
+const ch = await Character.load(); ch.group.position.set(1.7, gr(1.7, 0.6), 0.6); ch.group.rotation.y = 0.5; s.add(ch.group); ch.setCarry({ object: g2.folded, balance: g2.foldedLength * 0.45, length: g2.foldedLength, radius: 0.09, mass: 6 });
+ch.settle({ speed: 1, yawRate: 0, grounded: true, vy: 0, jumpSpeed: 4, gravity: 9.8, groundAt: gr });
+const w = window as unknown as Record<string, unknown>;
+w.__cam = (x: number, y: number, z: number, tx: number, ty: number, tz: number, fov = 28): void => { c.fov = fov; c.updateProjectionMatrix(); c.position.set(x, y, z); c.lookAt(tx, ty, tz); r.render(s, c); }; w.__lower = (a: number, z: number): void => { rail.setLowered(a, z); };
+(w.__cam as (...a: number[]) => void)(1, 2.4, 9, 0, 1.6, 0); w.__info = { tris: r.info.render.triangles, calls: r.info.render.calls }; w.__ready = 1;

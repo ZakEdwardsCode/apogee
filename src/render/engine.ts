@@ -1,0 +1,207 @@
+import * as THREE from 'three';
+import { BloomEffect, DepthOfFieldEffect, EffectComposer, EffectPass, RenderPass, SMAAEffect, SMAAPreset, EdgeDetectionMode } from 'postprocessing';
+import { N8AOPostPass } from 'n8ao';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
+import { Environment } from './environment';
+import { FinishEffect } from './post';
+import { autoQuality } from './quality';
+
+export { autoQuality };
+
+interface Tier { ratio: number; ao: 0 | 1 | 2; aoSamples: number; smaa: SMAAPreset | null; msaa: number; shafts: boolean; sharpen: boolean; floor: number }
+const TIERS: Record<Quality, Tier> = {
+  low: { ratio: 1, ao: 0, aoSamples: 0, smaa: SMAAPreset.LOW, msaa: 0, shafts: false, sharpen: false, floor: 0.55 },
+  medium: { ratio: 1, ao: 1, aoSamples: 8, smaa: SMAAPreset.MEDIUM, msaa: 0, shafts: false, sharpen: true, floor: 0.6 },
+  high: { ratio: 1.5, ao: 1, aoSamples: 16, smaa: SMAAPreset.HIGH, msaa: 0, shafts: true, sharpen: true, floor: 0.6 },
+  ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.7 },
+};
+const FAR = 300000;
+
+export class Engine implements IEngine {
+  readonly renderer: THREE.WebGLRenderer;
+  readonly scene = new THREE.Scene();
+  readonly camera = new THREE.PerspectiveCamera(50, 16 / 9, 0.08, FAR);
+  readonly environment: Environment;
+  quality: Quality = 'high';
+  /** set to a small number (e.g. 0.03) for the on-board camera; null = chosen from altitude */
+  nearOverride: number | null = null;
+  /** resolution follows frame time when true */
+  dynamicResolution = true;
+  reducedMotion = false;
+
+  private composer!: EffectComposer; private ao: N8AOPostPass | null = null; private finish!: FinishEffect; private bloom!: BloomEffect;
+  private dofPass: EffectPass | null = null; private dof: DepthOfFieldEffect | null = null; private focus: { distance: number; strength: number } | null = null;
+  private mode: 'outdoor' | 'indoor' = 'outdoor'; private indoorEnv: THREE.WebGLRenderTarget | null = null; private envAssigned: THREE.Texture | null = null;
+  private ev = 0; private shakeAmt = 0; private w = 1; private h = 1; private scale = 1; private ms = 16; private sinceScale = 0; private evNow: number | null = null;
+  private keepPos = new THREE.Vector3(); private keepQuat = new THREE.Quaternion(); private tmp = new THREE.Vector3(); private fwd = new THREE.Vector3(); private euler = new THREE.Euler(); private q = new THREE.Quaternion();
+  private lastPos = new THREE.Vector3(); private capturing = false;
+
+  constructor(target: HTMLCanvasElement | HTMLElement, opts: { quality?: Quality } = {}) {
+    const isCanvas = target instanceof HTMLCanvasElement;
+    this.renderer = new THREE.WebGLRenderer({ canvas: isCanvas ? target : undefined, antialias: false, stencil: false, depth: false, alpha: false, powerPreference: 'high-performance' });
+    if (!isCanvas) target.appendChild(this.renderer.domElement);
+    const r = this.renderer;
+    r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
+    r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
+    this.camera.position.set(0, 1.7, 6);
+    this.environment = new Environment(r);
+    this.scene.add(this.environment.group);
+    this.quality = opts.quality ?? autoQuality(r);
+    const el = r.domElement;
+    this.w = el.clientWidth || el.width || 1280; this.h = el.clientHeight || el.height || 720;
+    this.setQuality(this.quality);
+  }
+
+  setQuality(q: Quality): void {
+    this.quality = q; this.scale = 1;
+    this.environment.setQuality(q);
+    this.build(); this.resize(this.w, this.h);
+  }
+
+  private build(): void {
+    const t = TIERS[this.quality];
+    this.composer?.dispose(); this.dof = null; this.dofPass = null;
+    const c = this.composer = new EffectComposer(this.renderer, { frameBufferType: THREE.HalfFloatType, multisampling: t.msaa, stencilBuffer: false });
+    c.autoRenderToScreen = true;
+    c.addPass(new RenderPass(this.scene, this.camera));
+    this.ao = null;
+    if (t.ao) {
+      const ao = this.ao = new N8AOPostPass(this.scene, this.camera, this.w, this.h);
+      // the depth buffer is spread over 300 km, so contact shading is only trustworthy, and only visible, close by
+      const configure = ao.configureAOPass.bind(ao);
+      ao.configureAOPass = (d, o) => {
+        configure(d, o);
+        const m = ao.effectShaderQuad.material;
+        m.fragmentShader = m.fragmentShader.replace('vec3 worldPos = getWorldPos(depth, vUv);', 'vec3 worldPos = getWorldPos(depth, vUv); float rangeK = clamp((-worldPos.z - 60.0) / 140.0, 0.0, 1.0); if (rangeK >= 1.0) { gl_FragColor = vec4(1.0); return; }')
+          .replace(/(float occ\s*=\s*)([^;]+);/, '$1mix($2, 1.0, rangeK);');
+        m.needsUpdate = true;
+      };
+      ao.configureAOPass(0 as number, false);
+      ao.autoDetectTransparency = false; ao.autosetGamma = false;
+      Object.assign(ao.configuration, { gammaCorrection: false, transparencyAware: false, aoSamples: t.aoSamples, denoiseSamples: t.ao === 2 ? 8 : 6, denoiseRadius: 10, aoRadius: 1.6, distanceFalloff: 1, intensity: 2.6, halfRes: t.ao === 1 });
+      ao.configuration.color.set(0.02, 0.025, 0.05);
+      c.addPass(ao);
+    }
+    this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 2.6, luminanceSmoothing: 1.6, intensity: 0.55, radius: 0.72, levels: this.quality === 'low' ? 5 : 7 });
+    this.finish = new FinishEffect({ shafts: t.shafts, sharpen: t.sharpen });
+    // two passes: the grade reads its neighbours, so bloom has to be in the picture already
+    c.addPass(new EffectPass(this.camera, this.bloom));
+    c.addPass(new EffectPass(this.camera, this.finish));
+    if (t.smaa !== null) c.addPass(new EffectPass(this.camera, new SMAAEffect({ preset: t.smaa, edgeDetectionMode: EdgeDetectionMode.COLOR })));
+    if (this.focus) this.setFocus(this.focus);
+  }
+
+  setMode(mode: 'outdoor' | 'indoor'): void {
+    this.mode = mode;
+    if (mode === 'indoor') {
+      this.scene.remove(this.environment.group);
+      if (!this.indoorEnv) { const p = new THREE.PMREMGenerator(this.renderer); const room = new RoomEnvironment(); this.indoorEnv = p.fromScene(room, 0.03); room.dispose(); p.dispose(); }
+      if (!this.scene.environment || this.scene.environment === this.envAssigned) this.scene.environment = this.envAssigned = this.indoorEnv.texture;
+    } else { this.scene.add(this.environment.group); this.environment.cut(); this.scene.environment = this.envAssigned = this.environment.envMap; }
+    this.evNow = null;
+  }
+
+  setFocus(o: { distance: number; strength: number } | null): void {
+    this.focus = o;
+    if (!o || this.quality === 'low') { if (this.dofPass) this.dofPass.enabled = false; return; }
+    if (!this.dof) {
+      this.dof = new DepthOfFieldEffect(this.camera, { worldFocusDistance: o.distance, worldFocusRange: o.distance, bokehScale: 3, resolutionScale: 0.5 });
+      this.dofPass = new EffectPass(this.camera, this.dof);
+      this.composer.addPass(this.dofPass, this.ao ? 2 : 1);
+    }
+    this.dofPass!.enabled = true;
+    const m = this.dof.cocMaterial;
+    m.worldFocusDistance = o.distance; m.worldFocusRange = Math.max(0.5, o.distance * (1.6 - o.strength));
+    this.dof.bokehScale = 1 + 4 * o.strength;
+  }
+  setExposure(ev: number): void { this.ev = ev; }
+  shake(a: number): void { this.shakeAmt = Math.min(1, Math.max(this.shakeAmt, a)); }
+
+  resize(w: number, h: number): void {
+    this.w = Math.max(1, w); this.h = Math.max(1, h);
+    this.applySize();
+    this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
+  }
+  private applySize(): void {
+    const ratio = Math.min(window.devicePixelRatio || 1, TIERS[this.quality].ratio) * this.scale;
+    this.renderer.setPixelRatio(ratio);
+    this.composer.setSize(this.w, this.h, false);
+    this.renderer.setSize(this.w, this.h, !(this.renderer.domElement.style.width === '100%'));
+  }
+
+  render(ctx: FrameCtx): void {
+    const cam = this.camera, r = this.renderer, env = this.environment;
+    r.info.reset();
+    if (!this.capturing) this.adapt(ctx.dt);
+    this.keepPos.copy(cam.position); this.keepQuat.copy(cam.quaternion);
+    if (this.shakeAmt > 0.001) {
+      const k = this.shakeAmt * this.shakeAmt * (this.reducedMotion ? 0 : 1), t = ctx.time * 31;
+      const n = (s: number): number => Math.sin(t * 1.13 + s) * 0.6 + Math.sin(t * 2.31 + s * 2.7) * 0.4;
+      this.euler.set(n(1) * k * 0.022, n(4) * k * 0.022, n(9) * k * 0.03); cam.quaternion.multiply(this.q.setFromEuler(this.euler));
+      cam.position.x += n(12) * k * 0.06; cam.position.y += n(17) * k * 0.06;
+      this.shakeAmt *= Math.exp(-ctx.dt * 1.9);
+    }
+    const outdoor = this.mode === 'outdoor';
+    const alt = Math.max(0, cam.position.y - env.look.seaLevel);
+    cam.near = this.nearOverride ?? (outdoor ? THREE.MathUtils.clamp(0.08 + Math.max(0, alt - 30) * 0.0006, 0.08, 1.2) : 0.05);
+    cam.far = outdoor ? FAR : 400;
+    cam.updateProjectionMatrix(); cam.updateMatrixWorld(true);
+    let ev = this.ev;
+    const f = this.finish;
+    if (outdoor) {
+      if (cam.position.distanceToSquared(this.lastPos) > 4e6) env.cut();
+      this.lastPos.copy(cam.position);
+      env.update(ctx);
+      const size = r.getDrawingBufferSize(new2);
+      env.prepare(cam, size.x, size.y, this.capturing ? 10 : 1);
+      if (env.envMap && this.scene.environment !== env.envMap) this.scene.environment = this.envAssigned = env.envMap;
+      ev += env.autoEv;
+      f.set('uSat', env.look.saturation); f.set('uWarm', env.look.warmth); f.set('uVig', 0.3);
+      // where is the sun on the picture?
+      const s = env.sunDirection; cam.getWorldDirection(this.fwd);
+      const facing = this.fwd.dot(s);
+      if (facing > 0.05) {
+        this.tmp.copy(s).applyQuaternion(this.q.copy(cam.quaternion).invert());
+        const pe = cam.projectionMatrix.elements, x = this.tmp.x / -this.tmp.z * pe[0]! * 0.5 + 0.5, y = this.tmp.y / -this.tmp.z * pe[5]! * 0.5 + 0.5;
+        const off = Math.max(Math.abs(x - 0.5), Math.abs(y - 0.5));
+        f.sun.set(x, y, 1 - THREE.MathUtils.smoothstep(off, 0.48, 0.75));
+      } else f.sun.set(0, 0, 0);
+    } else { f.sun.set(0, 0, 0); f.set('uSat', 1.08); f.set('uWarm', 0.01); f.set('uVig', 0.22); }
+    this.evNow = this.evNow === null || this.capturing ? ev : this.evNow + (ev - this.evNow) * Math.min(1, ctx.dt * 3);
+    f.set('uExposure', 0.92 * Math.pow(2, this.evNow)); f.set('uTimeN', Math.floor(ctx.time * 60) % 64);
+    // the bloom threshold is a scene brightness, so it has to follow the iris
+    this.bloom.luminanceMaterial.threshold = 2.6 / Math.pow(2, this.evNow);
+    this.composer.render(ctx.dt);
+    cam.position.copy(this.keepPos); cam.quaternion.copy(this.keepQuat); cam.updateMatrixWorld(true);
+  }
+
+  /** drop or raise the internal resolution to hold ~60 fps */
+  private adapt(dt: number): void {
+    if (!this.dynamicResolution || dt <= 0 || dt >= 0.1) return;
+    this.ms += (dt * 1000 - this.ms) * 0.05; this.sinceScale += dt;
+    if (this.sinceScale < 1.5) return;
+    const floor = TIERS[this.quality].floor;
+    let s = this.scale;
+    if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (this.ms > 28 ? 0.8 : 0.9));
+    else if (this.ms < 17.2 && s < 1 && this.sinceScale > 6) s = Math.min(1, s * 1.08);
+    if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.applySize(); }
+  }
+
+  capture(width: number, height: number): string {
+    const r = this.renderer, { w, h, scale } = this, ratio = r.getPixelRatio(), aspect = this.camera.aspect;
+    this.capturing = true;
+    r.setPixelRatio(1); r.setSize(width, height, false); this.composer.setSize(width, height, false);
+    this.camera.aspect = width / height;
+    this.render({ dt: 0, time: performance.now() / 1000, camera: this.camera, quality: this.quality });
+    const url = r.domElement.toDataURL('image/jpeg', 0.9);
+    this.capturing = false; this.camera.aspect = aspect; this.scale = scale; this.w = w; this.h = h;
+    r.setPixelRatio(ratio); this.applySize(); this.camera.updateProjectionMatrix();
+    return url;
+  }
+
+  dispose(): void {
+    this.composer.dispose(); this.environment.dispose(); this.indoorEnv?.dispose(); this.renderer.dispose();
+  }
+}
+const new2 = new THREE.Vector2();
