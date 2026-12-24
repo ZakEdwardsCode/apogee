@@ -42,3 +42,6 @@
 @media (prefers-reduced-motion: reduce) { .hq-root *, .hf *, .hp * { animation: none !important; } } :root[data-reduced-motion] :is(.hq-root, .hf, .hp) * { animation: none !important; }
 /* the plate sits where the phone's two round buttons were */
 .is-phone .hq-plate ~ .ws-phonefx { top: 128px; }
+/* room for the equation switch in the corner of the report */
+.hp > header:first-child { padding-right: 44px; } .hp-up { padding-right: 60px; }
+.is-small .ar-actions.is-career { gap: 6px; } .is-small .ar-actions.is-career .ak-btn { padding: 0 11px; font-size: 15px; }
