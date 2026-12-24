@@ -11,8 +11,8 @@ export { autoQuality };
 
 interface Tier { ratio: number; ao: 0 | 1 | 2; aoSamples: number; smaa: SMAAPreset | null; msaa: number; shafts: boolean; sharpen: boolean; floor: number; /** most pixels rendered, in millions, whatever the window */ mp: number }
 const TIERS: Record<Quality, Tier> = {
-  low: { ratio: 1, ao: 0, aoSamples: 0, smaa: SMAAPreset.LOW, msaa: 0, shafts: false, sharpen: false, floor: 0.5, mp: 0.95 },
-  medium: { ratio: 1, ao: 1, aoSamples: 8, smaa: SMAAPreset.MEDIUM, msaa: 0, shafts: false, sharpen: true, floor: 0.5, mp: 1.5 },
+  low: { ratio: 1.6, ao: 0, aoSamples: 0, smaa: SMAAPreset.LOW, msaa: 0, shafts: false, sharpen: false, floor: 0.5, mp: 0.95 },
+  medium: { ratio: 2, ao: 1, aoSamples: 8, smaa: SMAAPreset.MEDIUM, msaa: 0, shafts: false, sharpen: true, floor: 0.5, mp: 1.5 },
   high: { ratio: 1.5, ao: 1, aoSamples: 16, smaa: SMAAPreset.HIGH, msaa: 0, shafts: true, sharpen: true, floor: 0.55, mp: 3.7 },
   ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.6, mp: 8.3 },
 };
@@ -54,7 +54,7 @@ export class Engine implements IEngine {
   }
 
   setQuality(q: Quality): void {
-    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0;
+    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -128,9 +128,10 @@ export class Engine implements IEngine {
     this.applySize();
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
   }
+  /** pixels per CSS pixel with nothing held back: small screens get close to their real pixels, big ones are limited by the total */
+  private full(): number { const t = TIERS[this.quality]; return Math.min(window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))); }
   private applySize(): void {
-    const t = TIERS[this.quality];
-    const ratio = Math.min(window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))) * this.scale;
+    const ratio = this.full() * this.scale;
     this.renderer.setPixelRatio(ratio);
     this.composer.setSize(this.w, this.h, false);
     this.renderer.setSize(this.w, this.h, !(this.renderer.domElement.style.width === '100%'));
@@ -185,7 +186,7 @@ export class Engine implements IEngine {
     cam.position.copy(this.keepPos); cam.quaternion.copy(this.keepQuat); cam.updateMatrixWorld(true);
   }
 
-  private seen = 0; private settled = 0; private prevDt = 0; private hold = 0; private msFull = 16;
+  private seen = 0; private settled = 0; private prevDt = 0; private hold = 0; private msFull = 16; private capped = 0;
   /**
    * Drop or raise the internal resolution to hold ~60 fps. For the first 8 s after a start or tier change it reacts within
    * about a third of a second and jumps straight to the size the frame time calls for; after that it moves gently.
@@ -199,15 +200,17 @@ export class Engine implements IEngine {
     this.ms += (Math.min(now, this.ms * 2 + 4) - this.ms) * (eager ? 0.3 : 0.05);
     if (this.hold > 0) { this.hold -= dt; return; }
     if (this.sinceScale < (eager ? 0.3 : 1.5)) return;
-    const floor = TIERS[this.quality].floor;
+    const full = this.full(), small = this.w * this.h < 5e5, floor = small ? Math.min(1, Math.max(TIERS[this.quality].floor, 1.25 / full)) : TIERS[this.quality].floor;
+    // a phone screen shows softness far more than it shows 45 frames instead of 60
+    const slow = this.capped || (small ? 23.5 : 19.5);
     let s = this.scale;
     if (s === 1) this.msFull = now;
-    if (this.ms > 19.5 && s <= floor && this.sinceScale > 1 && this.ms > this.msFull * 0.93) {
-      // fewer pixels did not help, so the processor or a 30 Hz screen is the limit: give the sharpness back
-      s = Math.max(floor, 0.85); this.hold = 20;
-    } else if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (eager ? THREE.MathUtils.clamp(Math.sqrt(16 / this.ms), 0.6, 0.92) : this.ms > 28 ? 0.8 : 0.9));
-    else if (this.ms < 17.2 && s < 1 && this.sinceScale > 6) s = Math.min(1, s * 1.08);
-    if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.ms = Math.min(this.ms, 19); this.applySize(); }
+    if (this.ms > slow && s <= floor && this.sinceScale > 1 && this.ms > this.msFull * 0.93) {
+      // fewer pixels did not help, so the processor or a 30 Hz screen (battery saver) is the limit: go back to sharp and stay there
+      s = 1; this.capped = Math.max(slow, this.msFull * 1.25); this.hold = 5;
+    } else if (this.ms > slow && s > floor) s = Math.max(floor, s * (eager ? THREE.MathUtils.clamp(Math.sqrt(16 / this.ms), 0.6, 0.92) : this.ms > 28 ? 0.8 : 0.9));
+    else if (this.ms < slow - 2.3 && s < 1 && this.sinceScale > 6) s = Math.min(1, s * 1.08);
+    if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.ms = Math.min(this.ms, slow - .5); this.applySize(); }
   }
 
   capture(width: number, height: number): string {

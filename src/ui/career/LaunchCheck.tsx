@@ -34,6 +34,6 @@ export function JobPlate(): ReactNode {
 /** the hired hands carry everything out; you still choose the angle */
 export function PadCrew(): ReactNode {
   const crew = useCareer((c) => c.on && c.owned.includes('crew')), phase = useGame((s) => s.phase), [said, setSaid] = useState(false);
-  useEffect(() => { if (!crew || phase !== 'field') return; const i = setInterval(() => { const s = get(); if (s.phase !== 'field' || s.loading || s.fieldStep === 'aimRail') return; window.dispatchEvent(new CustomEvent('apogee:skip')); }, 700); if (!said) { setSaid(true); toast('The pad crew are carrying it out.'); } return () => clearInterval(i); }, [crew, phase]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => { if (!crew || phase !== 'field' || get().fieldStep === 'stroll') return; const i = setInterval(() => { const s = get(); if (s.phase !== 'field' || s.loading || s.fieldStep === 'aimRail' || s.fieldStep === 'stroll') return; window.dispatchEvent(new CustomEvent('apogee:skip')); }, 700); if (!said) { setSaid(true); toast('The pad crew are carrying it out.'); } return () => clearInterval(i); }, [crew, phase]); // eslint-disable-line react-hooks/exhaustive-deps
   return null;
 }

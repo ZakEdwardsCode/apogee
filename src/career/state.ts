@@ -35,6 +35,15 @@ export const bill = (s: Career = c(), d: RocketDesign = get().design): Bill => q
 /** a launch you can pay for; the last few pounds are always forgiven, so nobody is ever stuck */
 export const affordable = (s: Career, total: number): boolean => s.cash >= total || total <= 3;
 
+/** what stands at a launch site by now: null in the sandbox */
+export function baseLook(site: SiteId, s: Career = c()): { company: string; chapter: number; level: number; extras: string[] } | null {
+  if (!s.on || !s.company) return null; const no = CHAPTERS.find((x) => x.site === site)?.no ?? 1, stars = starsIn(s, no);
+  return { company: s.company, chapter: chapterOf(s), level: (s.jobs[big(no).id]?.stars ?? 0) > 0 ? 3 : bigOpen(s, no) ? 2 : stars >= 3 ? 1 : 0, extras: s.extras };
+}
+/** a walk round the home base; the job on the go is picked up again afterwards */
+let visiting = false; export const strolling = (): boolean => visiting;
+export function visitBase(): void { visiting = true; set({ missionId: null }); weather('coast'); emit('go', { phase: 'field' }); }
+
 /* ---------- in and out of the career ---------- */
 export function enterCareer(company?: string): void {
   const s = c(); if (s.on) return; const design = s.design ?? shedSpecial();
@@ -101,7 +110,7 @@ export function touchdown(f: FlightRecord): void {
 /** wires the career to the game. Call once. */
 export function startCareer(): () => void {
   const off = [
-    useGame.subscribe((s) => s.phase, (p, was) => { if (p === 'flight' && was !== 'flight') liftoff(); else if (p !== 'results' && was === 'flight') { flying = false; if (c().airborne) put({ airborne: false }); } }),
+    useGame.subscribe((s) => s.phase, (p, was) => { if (visiting && (p === 'site' || p === 'workshop' || p === 'title')) { visiting = false; takeJob(c().job, true); } if (p === 'flight' && was !== 'flight') liftoff(); else if (p !== 'results' && was === 'flight') { flying = false; if (c().airborne) put({ airborne: false }); } }),
     useGame.subscribe((s) => s.lastFlight, (f) => { if (f) touchdown(f); }),
     useGame.subscribe((s) => s.design, (d) => { if (c().on) put({ design: d }); }),
   ];

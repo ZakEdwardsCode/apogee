@@ -7,8 +7,9 @@ import { HeightField } from './heightfield';
 import { Shared } from './shared';
 import { Terrain } from './terrain';
 import { SITE_WORLD } from './looks';
+import { Base, type BaseLook } from './base';
 
-export type { Spot };
+export type { Spot, BaseLook };
 export interface World extends IWorld {
   /** `position` = floor level at the prop's centre; heading in radians clockwise from north. For the console it is the way the operator faces (towards the first pad). */
   readonly props: { rocketStand: Spot; railRack: Spot; console: Spot };
@@ -19,6 +20,8 @@ export interface World extends IWorld {
   setConsole(cover: number, press: number): void;
   /** calmer plants, flags and water */
   setReducedMotion(on: boolean): void;
+  /** the player's own buildings; null puts the place back as it was. True when something changed. */
+  setBase(look: BaseLook | null): Promise<boolean>;
   /** forget scorch marks */
   clearMarks(): void;
   readonly drawnTiles: number;
@@ -35,7 +38,7 @@ export async function loadWorld(site: SiteId, env: IEnvironment, onProgress: (k:
   const lk = d.lake, water = (x: number, z: number) => (sea !== null ? sea : lk && ((x - lk.x) / (lk.rx * 1.12)) ** 2 + ((z - lk.z) / (lk.rz * 1.15)) ** 2 < 1 ? lk.y : -1e9);
   const deck = (x: number, z: number) => { for (const k of d.decks) if (Math.abs(x - k.x) <= k.hx && Math.abs(z - k.z) <= k.hz) return k.y; return -1e9; };
   const heightAt = (x: number, z: number) => Math.max(hf.heightAt(x, z), water(x, z), deck(x, z));
-  const sun = new THREE.Vector3(9, 9, 9), scorch = sh.u.wScorch!.value as THREE.Vector4[], wind = sh.u.wWind!.value as THREE.Vector3; let calm = 1, clock = 0, dead = false, slot = 0, first = true, speed = 3;
+  const sun = new THREE.Vector3(9, 9, 9), scorch = sh.u.wScorch!.value as THREE.Vector4[], wind = sh.u.wWind!.value as THREE.Vector3; let calm = 1, clock = 0, dead = false, slot = 0, first = true, speed = 3; const base = new Base(sh, bag, group, d, site);
   const applyWind = () => { wind.z = speed * calm; };
   return {
     site, group, colliders: d.colliders, seaLevel: sea, spawn: { position: [0, heightAt(0, 40), 40], heading: 0 }, launchSpots: d.launchSpots, props: d.props, heightAt,
@@ -49,12 +52,13 @@ export async function loadWorld(site: SiteId, env: IEnvironment, onProgress: (k:
       const b = sh.u.wBlast!.value as THREE.Vector4; if (!p || strength <= 0) { b.w = 0; return; } const y = hf.heightAt(p.x, p.z), h = Math.max(0, p.y - y), k = strength * Math.exp(-h / 14); b.set(p.x, y, p.z, k); if (k < .15) return;
       let s = scorch.findIndex(q => q.w > 0 && Math.hypot(q.x - p.x, q.y - p.z) < 5); if (s < 0) { s = slot++ % 4; scorch[s]!.set(p.x, p.z, 2, 0); } const q = scorch[s]!; q.z = Math.min(5.5, Math.max(q.z, 1.6 + 3.2 * strength)); q.w = Math.min(.9, q.w + k * .012);
     },
+    setBase: look => dead ? Promise.resolve(false) : base.set(look),
     clearMarks() { for (const q of scorch) q.w = 0; },
     update(ctx: FrameCtx, player: THREE.Vector3) {
       if (dead) return; clock += ctx.dt * (calm < 1 ? .5 : 1); sh.u.wT!.value = clock; ctx.camera.updateMatrixWorld(); (sh.u.wCam!.value as THREE.Vector3).copy(ctx.camera.position); (sh.u.wPlayer!.value as THREE.Vector3).copy(player);
       if (env.sunDirection.distanceToSquared(sun) > 1e-4) { sun.copy(env.sunDirection); void sh.sun(sun); }
-      terrain.update(ctx); d.scatter.update(ctx.camera, ctx.quality); d.cover.update(ctx.camera, ctx.quality); for (const w of d.socks) w.update(clock, ctx.dt, wind.x, wind.y, wind.z / calm);
+      base.update(clock, ctx.dt, player); terrain.update(ctx); d.scatter.update(ctx.camera, ctx.quality); d.cover.update(ctx.camera, ctx.quality); for (const w of d.socks) w.update(clock, ctx.dt, wind.x, wind.y, wind.z / calm);
     },
-    dispose() { if (dead) return; dead = true; group.removeFromParent(); d.scatter.dispose(); d.cover.dispose(); terrain.dispose(); bag.dispose(); sh.dispose(); hf.dispose(); },
+    dispose() { if (dead) return; dead = true; group.removeFromParent(); base.dispose(); d.scatter.dispose(); d.cover.dispose(); terrain.dispose(); bag.dispose(); sh.dispose(); hf.dispose(); },
   };
 }

@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { emit, set, useGame } from '@/core/store';
 import { SITES } from '@/core/sites';
-import { Button, EquationToggle, Icon, cx, uiSound, useFormat, useMedia } from '@/ui/kit';
+import { Button, EquationToggle, Icon, cx, uiSound, useFormat, PHONE, useMedia } from '@/ui/kit';
 import { MissionChip } from '@/ui/missions/MissionChip';
 import { safeDistance, useFieldInfo } from '../field/state';
 import './overlay.css';
@@ -9,7 +9,7 @@ import './armed.css';
 
 /** Launch console and countdown. Mount while phase === 'armed'. */
 export function ArmedHud(): ReactNode {
-  const n = useGame((s) => s.countdown), small = useMedia('(max-width: 720px)'), counting = n !== null;
+  const n = useGame((s) => s.countdown), small = useMedia(PHONE), counting = n !== null;
   return (
     <div className={cx('ak-root af-armed', small && 'is-small')}>
       {!counting && <div className="af-armed-mission"><MissionChip defaultOpen={!small} /></div>}

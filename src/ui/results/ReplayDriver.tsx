@@ -1,6 +1,6 @@
 import { useEffect, type ReactNode } from 'react';
 import { emit } from '@/core/store';
-import { Icon, IconButton, Segmented, cx, uiSound, useMedia } from '@/ui/kit';
+import { Icon, IconButton, Segmented, cx, uiSound, PHONE, useMedia } from '@/ui/kit';
 import { liveAltitude, Num, signedClock, useScale } from '../flight/bits';
 import { EVENT_NAMES, evTone } from '../flight/events';
 import { useGame } from '@/core/store';
@@ -18,7 +18,7 @@ export function useReplayClock(): void {
 
 /** Film-strip control. `bar` = across the bottom of the full-screen replay; otherwise a slim row for the report. */
 export function ReplayBar({ bar }: { bar?: boolean }): ReactNode {
-  const { flight, t, playing, rate } = useReplay(); const small = useMedia('(max-width: 720px)'), imperial = useGame((s) => s.settings.imperial), scale = useScale();
+  const { flight, t, playing, rate } = useReplay(); const small = useMedia(PHONE), imperial = useGame((s) => s.settings.imperial), scale = useScale();
   if (!flight) return null;
   const end = flightEnd(flight), k = t / end, tl = flight.telemetry, alt = liveAltitude(valueAt(tl, 'altitude', t), imperial), sp = scale('speed');
   const strip = (

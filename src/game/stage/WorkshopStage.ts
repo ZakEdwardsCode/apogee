@@ -43,7 +43,7 @@ export class WorkshopStage {
   private measure(): void {
     const W = innerWidth, H = innerHeight; let l = 0, r = W, t = 0, b = H; const rect = (sel: string): DOMRect | null => { const e = document.querySelector(sel); const q = e?.getBoundingClientRect(); return q && q.width > 0 ? q : null; };
     if (this.title) { const q = rect('.ti-box'); if (q) { if (W > H) l = q.right; else b = q.top; } t = rect('.ti-corner')?.bottom ?? 0; }
-    else { const rail = rect('.ws-rail'), ins = rect('.ws-inspector'), strip = rect('.ws-strip'), bar = rect('.ws-bar'), dock = rect('.ws-dock'); if (dock) { t = bar?.bottom ?? 0; b = dock.top; } else { if (rail) l = rail.right; if (ins) r = ins.left; if (strip) b = strip.top; if (bar) t = bar.bottom * 0.6; } }
+    else { const rail = rect('.ws-rail'), ins = rect('.ws-inspector'), strip = rect('.ws-strip'), bar = rect('.ws-bar'), dock = rect('.ws-dock'); if (dock) { t = bar?.bottom ?? 0; if (W > H) r = dock.left; else b = dock.top; } else { if (rail) l = rail.right; if (ins) r = ins.left; if (strip) b = strip.top; if (bar) t = bar.bottom * 0.6; } }
     if (r - l < 80 || b - t < 80) { l = 0; r = W; t = 0; b = H; } this.box.x = (l + r) / W - 1; this.box.y = 1 - (t + b) / H; this.box.w = (r - l) / W; this.box.h = (b - t) / H;
   }
   update(ctx: FrameCtx): void {

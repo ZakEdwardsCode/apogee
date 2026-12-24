@@ -18,4 +18,4 @@ export { RocketProfile, nosePath, finPath, noseRadius, rocketLayout, samePart, t
 export { openEquation, closeEquation, focusControl, useEquationBus, type EquationTarget } from './eqbus';
 export { setUiSound, uiSound } from './sound';
 export { EquationToggle } from './EquationToggle';
-export { useMedia } from './useMedia';
+export { PHONE, SIDEWAYS, useMedia } from './useMedia';

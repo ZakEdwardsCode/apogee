@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, useSyncExternalStore, type FormEvent, type ReactNode } from 'react';
 import { db, FriendlyError, type SyncState } from '@/data';
 import { Button, Icon, Segmented, Sheet, TextField, cx, toast, uiSound } from '@/ui/kit';
+import { SaveCode } from './SaveCode';
+import { useCloud } from '@/data/cloud';
 import './account.css';
 
 export function useUser(): ReturnType<typeof db.user> { return useSyncExternalStore((f) => db.onUser(f), () => db.user()); }
@@ -10,13 +12,13 @@ const syncText = (s: SyncState): string => (s.status === 'synced' ? 'Everything 
 
 /** Small corner button. Opens the account sheet by itself. */
 export function AccountButton({ className }: { className?: string }): ReactNode {
-  const u = useUser(), s = useSync(), [open, setOpen] = useState(false);
-  return <><button type="button" className={cx('aa-button', className)} onClick={() => { uiSound('tap'); setOpen(true); }}><span className="aa-face">{u ? (u.name.trim()[0] ?? '?').toUpperCase() : <Icon name="user" size={20} />}{u && s.status === 'waiting' && <i title="Waiting for a connection" />}</span><span>{u ? u.name : db.accountsAvailable ? 'Sign in' : 'Guest'}</span></button><AccountSheet open={open} onClose={() => setOpen(false)} /></>;
+  const u = useUser(), s = useSync(), [open, setOpen] = useState(false), coded = useCloud((q) => !!q.code), late = useCloud((q) => q.status === 'waiting' || q.status === 'lost');
+  return <><button type="button" className={cx('aa-button', className)} onClick={() => { uiSound('tap'); setOpen(true); }}><span className="aa-face">{u ? (u.name.trim()[0] ?? '?').toUpperCase() : <Icon name={db.accountsAvailable ? 'user' : 'save'} size={20} />}{(u ? s.status === 'waiting' : late) && <i title="Waiting for a connection" />}</span><span>{u ? u.name : db.accountsAvailable ? 'Sign in' : coded ? 'Saved' : 'Save code'}</span></button><AccountSheet open={open} onClose={() => setOpen(false)} /></>;
 }
 
 export function AccountSheet({ open, onClose }: { open: boolean; onClose: () => void }): ReactNode {
   const u = useUser();
-  return <Sheet open={open} onClose={onClose} title={u ? 'Your account' : db.accountsAvailable ? 'Keep your flights' : 'Your flights'}>{u ? <SignedIn onClose={onClose} /> : <SignedOut onClose={onClose} />}</Sheet>;
+  return <Sheet open={open} onClose={onClose} title={u ? 'Your account' : db.accountsAvailable ? 'Keep your flights' : 'Your saved game'}>{u ? <SignedIn onClose={onClose} /> : <SignedOut onClose={onClose} />}</Sheet>;
 }
 
 function useCounts(): { flights: number; designs: number } | null {
@@ -44,7 +46,7 @@ function SignedOut({ onClose }: { onClose: () => void }): ReactNode {
   const [busy, setBusy] = useState(false), [tried, setTried] = useState(false), [error, setError] = useState<string | null>(null), alive = useRef(true);
   useEffect(() => { alive.current = true; return () => { alive.current = false; }; }, []);
   const guest = <p className="aa-note"><Icon name="save" /><span>{db.durable() ? <>Your flights are saved in this browser{n && n.flights + n.designs > 0 ? `: ${plural(n.flights, 'launch', 'launches')} and ${plural(n.designs, 'rocket')} so far` : ''}.{db.accountsAvailable && ' Make an account to keep them anywhere.'}</> : 'This browser is not letting the game save anything, perhaps because the window is private. Your flights will vanish when you close it.'}</span></p>;
-  if (!db.accountsAvailable) return <div className="aa-body">{guest}<p className="ak-hint">Accounts are not switched on in this copy of the game, so your logbook stays on this device.</p><div className="aa-row"><Button variant="primary" onClick={onClose}>Got it</Button></div></div>;
+  if (!db.accountsAvailable) return <div className="aa-body">{!db.durable() && guest}<SaveCode onDone={onClose} /></div>;
   const bad = { name: mode === 'up' && !name.trim() ? 'What should we call you?' : undefined, email: !/^\S+@\S+\.\S+$/.test(email.trim()) ? 'That e-mail address does not look right.' : undefined, password: mode === 'up' ? (password.length < 8 ? 'Use at least 8 characters.' : undefined) : !password ? 'Type your password.' : undefined };
   const submit = async (e: FormEvent): Promise<void> => {
     e.preventDefault(); setTried(true); setError(null); if (bad.name || bad.email || bad.password || busy) return; setBusy(true);

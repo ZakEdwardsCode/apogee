@@ -41,7 +41,7 @@ const VERT = (s: CoverSpec) => /* glsl */ `
     int lv = wLevel(p); vec3 q = vec3(p / (2.0 * wHalf[lv]) + 0.5, float(lv)); vec3 sp = textureLod(tSplat, q, 0.0).rgb; vec4 W = vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp); float clump = clamp((textureLod(wD, p / 487.0 + 0.13, 0.0).r + textureLod(wD, p.yx / 173.0 + 0.37, 0.0).r * 0.6) * uClump, -1.0, 1.0);
     float up = vis > 0.0 ? wGround(p) : 0.0; float dens = ${s.density}; float grow = smoothstep(0.0, 0.18, dens - rnd) * vis; 
     for (int i = 0; i < 4; i++) if (wScorch[i].w > 0.0) grow *= 1.0 - wScorch[i].w * smoothstep(1.05, 0.6, distance(p, wScorch[i].xy) / wScorch[i].z);
-    for (int i = 0; i < 8; i++) { vec2 e = abs(p - wSlab[i].xy) - wSlab[i].zw; if (max(e.x, e.y) < 0.0) grow = 0.0; }
+    for (int i = 0; i < 16; i++) { vec2 e = abs(p - wSlab[i].xy) - wSlab[i].zw; if (max(e.x, e.y) < 0.0) grow = 0.0; }
     if (grow <= 0.004 || up > 1e4) { transformed = vec3(0.0, -1e6, 0.0); vLit = 0.0; vTint = vec3(0.0); }
     else {
       float tall = ${s.tall ?? '1.0'}, sz = mix(${s.size[0].toFixed(3)}, ${s.size[1].toFixed(3)}, fract(rnd * 13.7)) * mix(0.35, 1.0, grow); float c = cos(rot), si = sin(rot); mat2 R = mat2(c, si, -si, c);

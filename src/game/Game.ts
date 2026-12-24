@@ -5,6 +5,7 @@ import { SITES } from '@/core/sites';
 import { get, on, set, useGame, type Phase } from '@/core/store';
 import type { FlightRecord, SiteId } from '@/core/types';
 import { audio, music } from '@/audio';
+import { baseLook, strolling } from '@/career/state';
 import { db } from '@/data';
 import { autoQuality, Engine } from '@/render';
 import { setUiSound, toast } from '@/ui/kit';
@@ -91,12 +92,12 @@ export class Game {
       const [{ SiteStage }, { loadWorld }, character] = await trip.guard(Promise.all([loadSite(), loadWorldModule(), this.getCharacter()])); p(0.12); await trip.guard(this.engine.environment.setSite(id, launch.timeOfDay, launch.weather)); p(0.3); const vfx = await trip.guard(makeVfx(this.engine), (v) => (v as { dispose?(): void }).dispose?.()); p(0.36);
       const world = await trip.guard(loadWorld(id, this.engine.environment, (k) => p(0.36 + k * 0.56)), (w) => w.dispose()); freshAnalysis(); this.site = new SiteStage({ engine: this.engine, input: this.input, op: this.op, world, vfx, character, blink: (f) => void this.fade(f), arm: () => { this.setPhase('armed'); this.site!.enterArmed(); music('field'); }, liftOff: () => { this.setPhase('flight'); this.site!.enterFlight(); music('flight'); }, finished: (r, t) => void this.finish(r, t) }); p(0.95); trip.done(); this.fresh = true;
     } else { this.shop?.leave(); this.engine.setMode('outdoor'); await this.engine.environment.setSite(id, launch.timeOfDay, launch.weather); }
-    this.freeze(false); this.shop?.leave(); this.site.group.visible = true; this.stage = 'site'; this.engine.setFocus(null); audio.ambience(id, launch.weather.windSpeed); return this.site;
+    if (await this.site.setBase(baseLook(id))) this.fresh = true; this.freeze(false); this.shop?.leave(); this.site.group.visible = true; this.stage = 'site'; this.engine.setFocus(null); audio.ambience(id, launch.weather.windSpeed); return this.site;
   }
   private fresh = false;
   private async enterField(): Promise<void> {
     const id = get().launch.site; const quick = this.site?.site === id; if (quick) { useShell.setState({ cover: 'fade' }); await wait(this.manual ? 0 : FADE_MS); }
-    const st = await this.openSite(id); this.setPhase('field', { fieldStep: 'carryRail', snap: null, countdown: null, events: [] }); freshAnalysis(); st.enterField(true); music(null); await this.settle(); 
+    const st = await this.openSite(id); this.setPhase('field', { fieldStep: strolling() ? 'stroll' : 'carryRail', snap: null, countdown: null, events: [] }); freshAnalysis(); st.enterField(true, strolling()); music(null); await this.settle(); 
   }
   /** a few frames behind the sheet, so shaders are ready and the sky has formed */
   private async settle(): Promise<void> { this.fresh = false; const n = this.manual ? 1 : 3; for (let i = 0; i < n; i++) { this.frame(1 / 60); await nextFrame(); } this.input.flush(); set({ loading: null }); useShell.setState({ cover: 'clear' }); }

@@ -5,7 +5,7 @@ import { uid } from '@/core/defaults';
 import type { FlightRecord, RocketDesign, SiteId, Telemetry } from '@/core/types';
 import { db, FriendlyError, type FlightListItem } from '@/data';
 import { AccountButton, useUser } from '@/ui/account';
-import { Button, EquationToggle, Icon, IconButton, LineChart, RocketProfile, Segmented, Sheet, Tabs, cx, rocketLayout, toast, uiSound, useFormat, useMedia, type IconName, type Quantity } from '@/ui/kit';
+import { Button, EquationToggle, Icon, IconButton, LineChart, RocketProfile, Segmented, Sheet, Tabs, cx, rocketLayout, toast, uiSound, useFormat, PHONE, useMedia, type IconName, type Quantity } from '@/ui/kit';
 import { chooseMission, MissionBoard } from '@/ui/missions/MissionPicker';
 import { missionById, propellantMass, type PastFlight } from '@/ui/missions/missions';
 import { FlightReport } from '../results/FlightReport';
@@ -31,7 +31,7 @@ export function useLibrary(): { flights: FlightListItem[] | null; designs: Rocke
 
 /** Mount while phase === 'logbook'. Fills the window. */
 export function LogbookScreen({ initialTab = 'launches' }: { initialTab?: Tab }): ReactNode {
-  const { flights, designs } = useLibrary(), [tab, setTab] = useState<Tab>(initialTab), [open, setOpen] = useState<string | null>(null), small = useMedia('(max-width: 720px)');
+  const { flights, designs } = useLibrary(), [tab, setTab] = useState<Tab>(initialTab), [open, setOpen] = useState<string | null>(null), small = useMedia(PHONE);
   useReplayClock();
   return (
     <div className="ak-root al-page"><div className="al-scroll ak-scroll">
@@ -130,7 +130,7 @@ function loadDesign(d: RocketDesign, copy = false): void {
 /* ---------- compare ---------- */
 const METRICS: { id: 'altitude' | 'speed' | 'mach' | 'thrust' | 'drag' | 'gLoad'; label: string; q: Quantity }[] = [{ id: 'altitude', label: 'Height', q: 'altitude' }, { id: 'speed', label: 'Speed', q: 'speed' }, { id: 'mach', label: 'Mach', q: 'number' }, { id: 'thrust', label: 'Thrust', q: 'force' }, { id: 'drag', label: 'Drag', q: 'force' }, { id: 'gLoad', label: 'Felt g', q: 'gload' }];
 function Compare({ ids, flights, onClose }: { ids: string[] | null; flights: FlightListItem[]; onClose: () => void }): ReactNode {
-  const fmt = useFormat(), small = useMedia('(max-width: 720px)'), [metric, setMetric] = useState<(typeof METRICS)[number]['id']>('altitude'), [whole, setWhole] = useState<'climb' | 'all'>('climb'), [tele, setTele] = useState<Record<string, Telemetry>>({}), [failed, setFailed] = useState(false), [all, setAll] = useState(false);
+  const fmt = useFormat(), small = useMedia(PHONE), [metric, setMetric] = useState<(typeof METRICS)[number]['id']>('altitude'), [whole, setWhole] = useState<'climb' | 'all'>('climb'), [tele, setTele] = useState<Record<string, Telemetry>>({}), [failed, setFailed] = useState(false), [all, setAll] = useState(false);
   const key = ids?.join() ?? '';
   useEffect(() => { if (!key) return; let live = true; setFailed(false); void Promise.all(key.split(',').map(async (id) => [id, (await db.getFlight(id)).telemetry] as const)).then((e) => { if (live) setTele(Object.fromEntries(e)); }).catch(() => { if (live) setFailed(true); }); return () => { live = false; }; }, [key]);
   const list = useMemo(() => (key ? key.split(',').map((id) => flights.find((f) => f.id === id)).filter((f): f is FlightListItem => !!f) : []), [key, flights]);

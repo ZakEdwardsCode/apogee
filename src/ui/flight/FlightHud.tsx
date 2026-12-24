@@ -2,7 +2,7 @@ import { useEffect, useRef, type CSSProperties, type ReactNode } from 'react';
 import { emit, set, useGame, type CameraMode } from '@/core/store';
 import { SITES } from '@/core/sites';
 import type { FlightEvent, SimSnapshot } from '@/core/types';
-import { EquationToggle, Icon, IconButton, Segmented, Stat, cx, openEquation, uiSound, useMedia, type IconName, type Option } from '@/ui/kit';
+import { EquationToggle, Icon, IconButton, Segmented, Stat, cx, openEquation, uiSound, PHONE, useMedia, type IconName, type Option } from '@/ui/kit';
 import { evTone, EVENT_NAMES, eventText } from './events';
 import { liveAltitude, Num, signedClock, useScale } from './bits';
 import './overlay.css';
@@ -17,7 +17,7 @@ export const stepTime = (dir: 1 | -1): void => set((s) => {
 
 /** Everything on screen during the flight. Mount while phase === 'flight'. */
 export function FlightHud(): ReactNode {
-  const s = useGame((g) => g.snap), small = useMedia('(max-width: 720px)');
+  const s = useGame((g) => g.snap), small = useMedia(PHONE);
   const track = useTrack(s);
   return (
     <div className={cx('ak-root af-flight', small && 'is-small')}>

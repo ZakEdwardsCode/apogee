@@ -1,9 +1,11 @@
 import { useCallback, useEffect, useMemo, useRef, type PointerEvent, type ReactNode } from 'react';
 import { emit, set, useGame, type FieldStep } from '@/core/store';
 import { SITES } from '@/core/sites';
-import { Button, Card, EquationToggle, Icon, Slider, cx, openEquation, uiSound, useFormat, useMedia } from '@/ui/kit';
+import { Button, Card, EquationToggle, Icon, Slider, cx, openEquation, uiSound, useFormat, PHONE, useMedia } from '@/ui/kit';
 import { compass } from '@/ui/kit/format';
 import { MissionChip } from '@/ui/missions/MissionChip';
+import { chapterOf, useCareer } from '@/career/state';
+import { CHAPTERS } from '@/career/jobs';
 import { wrap } from '@/ui/flight/bits';
 import { safeDistance, useFieldInfo } from './state';
 import './field.css';
@@ -20,12 +22,12 @@ const STEPS: { id: FieldStep; title: string; short: string; help: string }[] = [
 /** The whole on-foot overlay. Mount while phase === 'field'. */
 export function FieldHud(): ReactNode {
   const step = useGame((s) => s.fieldStep);
-  const touch = useMedia('(pointer: coarse)'), small = useMedia('(max-width: 720px)');
+  const touch = useMedia('(pointer: coarse)'), small = useMedia(PHONE);
   const aiming = step === 'aimRail';
   return (
     <div className={cx('ak-root af-field', small && 'is-small', aiming && 'is-aiming')}>
       {touch && !aiming && <LookPad />}
-      <div className="af-field-left"><Checklist step={step} small={small} /><MissionChip /></div>
+      <div className="af-field-left">{step === 'stroll' ? <Stroll /> : <><Checklist step={step} small={small} /><MissionChip /></>}</div>
       <CompassStrip />
       <div className="af-corner"><EquationToggle onPicture /></div>
       {aiming ? <AimPanel /> : <PadDistance step={step} />}
@@ -34,6 +36,9 @@ export function FieldHud(): ReactNode {
     </div>
   );
 }
+
+/** just looking round */
+function Stroll(): ReactNode { const c = useCareer(); return <section className="ak-card af-steps"><div className="af-step-now"><div><h2>{c.company}</h2><p>{CHAPTERS[chapterOf(c) - 1]!.base}. {c.extras.length ? `${c.extras.length} ${c.extras.length === 1 ? 'extra' : 'extras'} built.` : 'Extras you buy turn up here.'}</p></div></div></section>; }
 
 function Checklist({ step, small }: { step: FieldStep; small: boolean }): ReactNode {
   const i = Math.max(0, STEPS.findIndex((s) => s.id === step)), now = STEPS[i]!;
@@ -61,7 +66,7 @@ export function CompassStrip(): ReactNode {
         <path d={`M${W / 2 - 5} 40h10l-5-7z`} className="af-compass-tip" />
         {bearing !== null && (() => { const d = wrap(bearing - heading), x = W / 2 + Math.max(-1, Math.min(1, d / view)) * (W / 2 - 8); return <path d={`M${x} 21l5 5-5 5-5-5z`} className="af-compass-goal" />; })()}
       </svg>
-      {air && w.windSpeed > 0.2 ? <span className="af-wind"><svg viewBox="0 0 24 24" width="24" height="24" style={{ transform: `rotate(${windTo - heading}rad)` }} aria-hidden="true"><path d="M12 21V4M6 10l6-6.500L18 10" /></svg>Wind {fmt(w.windSpeed, 'speed', { dp: 0 }).text} from the {compass(w.windFrom)}</span>
+      {air && w.windSpeed > 0.2 ? <span className="af-wind"><svg viewBox="0 0 24 24" width="24" height="24" style={{ transform: `rotate(${windTo - heading}rad)` }} aria-hidden="true"><path d="M12 21V4M6 10l6-6.500L18 10" /></svg><b>Wind {fmt(w.windSpeed, 'speed', { dp: 0 }).text}<i> from the {compass(w.windFrom)}</i></b></span>
         : <span className="af-wind">{air ? 'Dead calm' : 'No air, no wind'}</span>}
     </div>
   );
@@ -69,7 +74,7 @@ export function CompassStrip(): ReactNode {
 
 function PadDistance({ step }: { step: FieldStep }): ReactNode {
   const { distance, bearing, heading } = useFieldInfo(); const a = useGame((s) => s.analysis), stages = useGame((s) => s.design.stages); const fmt = useFormat();
-  if (distance === null || step === 'carryRail') return null;
+  if (distance === null || step === 'carryRail' || step === 'stroll') return null;
   const safe = safeDistance(a, stages.map((s) => s.cluster)), leaving = step === 'walkBack' || step === 'ready', ok = distance >= safe, R = 34, r = Math.min(1.25, distance / safe) * R;
   const dir = (bearing ?? 0) + Math.PI - heading; // where you stand, seen from the pad, screen-up = ahead
   return (

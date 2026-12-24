@@ -17,6 +17,7 @@ export function autoQuality(source?: THREE.WebGLRenderer | string): Quality {
     n = gpuName(gl); gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
+  if (typeof navigator !== 'undefined' && /Xbox/i.test(navigator.userAgent)) return 'high';
   if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 'low';
   if (/RTX\s*(30[78]0|40[6-9]0|50[6-9]0)|RX\s*(6[89]\d0|7[789]\d0|90\d0)|M[1-9]\s*(Max|Ultra)/i.test(n)) return 'ultra';
   if (/RTX|GTX\s*(9[78]0|10[678]0|16\d0)|RX\s*(5[78]\d|[5-7]\d00|90)|Arc\b.*[AB]\d{3}|M[1-9]\b(\s*Pro)?|Quadro|A\d000/i.test(n)) return mobile ? 'medium' : 'high';

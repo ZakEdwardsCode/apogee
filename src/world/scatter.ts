@@ -4,7 +4,7 @@ import type { Quality } from '@/core/contracts';
 import type { Model } from './assets';
 export interface Item { x: number; y: number; z: number; s: number; m: THREE.Matrix4; v: number }
 interface Chunk { a: number; b: number; s: THREE.Sphere }
-interface Kind { chunks: Chunk[]; smax: number; items: Item[]; pack: Float32Array; var: Uint16Array; meshes: THREE.InstancedMesh[][][]; dist: number[]; radius: number; cast: boolean }
+interface Kind { chunks: Chunk[]; smax: number; items: Item[]; pack: Float32Array; var: Uint16Array; meshes: THREE.InstancedMesh[][][]; dist: number[]; radius: number; cast: boolean; gone: Uint8Array | null }
 const QK: Record<Quality, number> = { low: .5, medium: .75, high: 1, ultra: 1.4 };
 
 export class Scatter {
@@ -15,8 +15,10 @@ export class Scatter {
     for (let i = 0; i < items.length;) { const k = ck(items[i]!), bx = new THREE.Box3(); let j = i, sm = 0; for (; j < items.length && ck(items[j]!) === k; j++) { const t = items[j]!; bx.expandByPoint(new THREE.Vector3(t.x, t.y, t.z)); sm = Math.max(sm, t.s); } const s = bx.getBoundingSphere(new THREE.Sphere()); s.radius += radius * sm * 2 + 2; smax = Math.max(smax, sm); chunks.push({ a: i, b: j, s }); i = j; }
     const n = items.length, pack = new Float32Array(n * 16), va = new Uint16Array(n); items.forEach((t, i) => { t.m.toArray(pack, i * 16); va[i] = t.v % model.length; });
     const meshes = model.map((lods, v) => { const c = va.reduce((a, b) => a + (b === v ? 1 : 0), 0); return lods.map((parts, l) => parts.map(p => { const m = new THREE.InstancedMesh(p.geometry, p.material, Math.max(1, c)); m.frustumCulled = false; m.castShadow = l < (o.cast ?? 2); m.receiveShadow = o.receive ?? true; m.count = 0; m.instanceMatrix.setUsage(THREE.DynamicDrawUsage); this.group.add(m); return m; })); });
-    this.kinds.push({ chunks, smax, items, pack, var: va, meshes, dist, radius, cast: true });
+    this.kinds.push({ chunks, smax, items, pack, var: va, meshes, dist, radius, cast: true, gone: null });
   }
+  /** leaves some plants and rocks out, to make room for buildings */
+  hide(f: ((x: number, z: number) => boolean) | null): void { for (const k of this.kinds) k.gone = f ? Uint8Array.from(k.items, t => f(t.x, t.z) ? 1 : 0) : null; this.q = ''; }
   update(cam: THREE.PerspectiveCamera, q: Quality): void {
     const d = cam.getWorldDirection(this.tmp); if (q === this.q && cam.fov === this.fov && cam.position.distanceToSquared(this.pos) < 2.2 && d.dot(this.dir) > .9945) return; this.q = q; this.fov = cam.fov; this.pos.copy(cam.position); this.dir.copy(d);
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const zoom = Math.max(1, 50 / cam.fov);
@@ -25,7 +27,7 @@ export class Scatter {
       const far = k.dist[lodN - 1]! * kq * k.smax;
       for (const ch of k.chunks) { const cd = ch.s.center.distanceTo(this.pos); if (cd - ch.s.radius > far) continue; if (cd > 90 + ch.s.radius) { this.sp.center.copy(ch.s.center); this.sp.radius = ch.s.radius + cd * .11; if (!this.fr.intersectsSphere(this.sp)) continue; }
       for (let i = ch.a; i < ch.b; i++) {
-        const t = k.items[i]!, dx = t.x - this.pos.x, dy = t.y - this.pos.y, dz = t.z - this.pos.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz), r = k.radius * t.s; let l = 0; while (l < lodN && D > k.dist[l]! * kq * t.s) l++; if (l >= lodN) continue;
+        if (k.gone?.[i]) continue; const t = k.items[i]!, dx = t.x - this.pos.x, dy = t.y - this.pos.y, dz = t.z - this.pos.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz), r = k.radius * t.s; let l = 0; while (l < lodN && D > k.dist[l]! * kq * t.s) l++; if (l >= lodN) continue;
         if (D > 70 + r) { this.sp.center.set(t.x, t.y, t.z); this.sp.radius = r * 2 + 4 + D * .11; if (!this.fr.intersectsSphere(this.sp)) continue; }
         const v = k.var[i]!, c = cnt[v]!, j = c[l]!++, o = i * 16; for (const m of k.meshes[v]![l]!) { const a = m.instanceMatrix.array as Float32Array; for (let e = 0; e < 16; e++) a[j * 16 + e] = k.pack[o + e]!; }
       } }

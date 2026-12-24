@@ -21,7 +21,7 @@ import { makeDefaultDesign } from './defaults';
 export type Phase = 'title' | 'workshop' | 'site' | 'field' | 'armed' | 'flight' | 'results' | 'logbook';
 
 /** steps on foot, in order */
-export type FieldStep = 'carryRail' | 'aimRail' | 'fetchRocket' | 'loadRocket' | 'walkBack' | 'ready';
+export type FieldStep = 'stroll' | 'carryRail' | 'aimRail' | 'fetchRocket' | 'loadRocket' | 'walkBack' | 'ready';
 
 export type CameraMode = 'chase' | 'tracking' | 'onboard' | 'free' | 'pad';
 

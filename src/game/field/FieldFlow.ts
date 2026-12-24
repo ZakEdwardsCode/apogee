@@ -48,14 +48,14 @@ export class FieldFlow {
   private onLaunch(l: LaunchConfig): void { this.spec(); if (this.planted) { this.d.rail.setAim(l.tilt, l.azimuth); } }
 
   /** everything back on its rack */
-  begin(): void {
+  begin(stroll = false): void {
     const { rail, player, world } = this.d; this.anim = null; this.planted = this.loaded = false; this.holding = null; player.ch.setCarry(null); player.frozen = false; player.goal = null; this.spec();
     rail.group.visible = false; rail.setGhost(null); rail.setLowered(0, 0); rail.setDeploy(1); this.layOnRack(); this.standRocket();
-    const sp = world.spawn; player.place(sp.position[0], sp.position[2], headingOf(sp.heading)); this.d.follow.reset(player); this.d.solids.extra.length = 0; this.ring.show(false); this.go('carryRail'); this.prompt(null);
+    const sp = world.spawn; player.place(sp.position[0], sp.position[2], headingOf(sp.heading)); this.d.follow.reset(player); this.d.solids.extra.length = 0; this.ring.show(false); this.go(stroll ? 'stroll' : 'carryRail'); this.prompt(null);
   }
   /** rail stays where it was, a fresh rocket is already on it, and the player is at a safe distance */
   relaunch(): void {
-    const l = get().launch; this.anim = null; this.holding = null; this.d.player.ch.setCarry(null); this.spec(); this.d.rail.folded.removeFromParent(); this.foot.set(...l.position); this.plantAt(this.foot, false); this.mountRocket(); this.toSafety(); this.go('ready');
+    const l = get().launch; this.anim = null; this.holding = null; this.d.player.ch.setCarry(null); this.spec(); this.d.rail.folded.removeFromParent(); this.foot.set(...l.position); this.d.solids.extra.length = 0; /* something may have been built there since */ if (!this.d.solids.clear(this.foot.x, this.foot.z, 1.15)) this.foot.copy(this.bestSpot()); this.plantAt(this.foot, false); this.mountRocket(); this.toSafety(); this.go('ready');
   }
   /** the rail as it stood for a past flight, nothing on it */
   showPlanted(l: LaunchConfig): void { this.anim = null; this.holding = null; this.loaded = false; this.d.player.ch.setCarry(null); this.d.rail.folded.removeFromParent(); this.spec(); this.foot.set(...l.position); const w = this.d.world; this.d.rail.setGhost(null); this.d.rail.group.visible = true; this.d.rail.place(this.foot, (x, z) => w.heightAt(x, z)); this.d.rail.setAim(l.tilt, l.azimuth); this.d.rail.setDeploy(1); this.d.rail.setLowered(0, 0); this.planted = false; this.ring.show(false); }
@@ -90,6 +90,7 @@ export class FieldFlow {
 
   /** "take me there": the current errand, done */
   skip(): void {
+    if (this.step === 'stroll') return;
     if (this.anim) { this.anim.t = Math.max(this.anim.t, this.anim.kind === 'load' ? LOAD - 0.05 : 1.15); return; } const { player, rail } = this.d; const near = (p: THREE.Vector3, r: number): void => { let bx = p.x, bz = p.z + r; for (let i = 0; i < 16; i++) { const a = i * Math.PI / 8, x = p.x + Math.sin(a) * r, z = p.z + Math.cos(a) * r; if (this.d.solids.clear(x, z, 0.4) && !this.d.world.isWater(x, z)) { bx = x; bz = z; break; } } player.place(bx, bz, 0); player.face(p); this.d.follow.reset(player, player.heading + 0.42, 0.12); };
     this.d.blink(() => {
       switch (this.step) {
@@ -142,7 +143,7 @@ export class FieldFlow {
     player.update(dt, this.anim || step === 'aimRail' ? null : input, follow.yaw); player.ch.lookAt(step === 'aimRail' || this.anim ? this.q.copy(this.foot).setY(this.foot.y + 1.4) : null);
     const mode = shot ? 'anim' : step === 'aimRail' ? 'aim' : 'walk'; if (mode !== this.wasMode) { if (this.wasMode) d.op.blend(mode === 'walk' ? 0.9 : 0.8); this.wasMode = mode; }
     if (!shot) shot = mode === 'aim' ? this.aimShot(dt, aspect) : follow.update(dt, player, input, aspect, reduced); else { input.look(this.look); input.zoom(); }
-    this.infoT -= dt; if (this.infoT <= 0) { this.infoT = 0.1; const to = this.planted && step !== 'fetchRocket' ? this.foot : step === 'fetchRocket' ? d.stand.position : this.holding === 'rail' ? this.nearestSpot() : d.rack.position; this.p.set(0, 0, -1).applyQuaternion(cam.quaternion); setFieldInfo({ heading: Math.atan2(this.p.x, -this.p.z), distance: this.planted ? dist(this.foot) : null, bearing: Math.atan2(to.x - player.pos.x, -(to.z - player.pos.z)) }); }
+    this.infoT -= dt; if (this.infoT <= 0) { this.infoT = 0.1; const to = this.planted && step !== 'fetchRocket' ? this.foot : step === 'fetchRocket' ? d.stand.position : this.holding === 'rail' ? this.nearestSpot() : d.rack.position; this.p.set(0, 0, -1).applyQuaternion(cam.quaternion); setFieldInfo({ heading: Math.atan2(this.p.x, -this.p.z), distance: this.planted ? dist(this.foot) : null, bearing: step === 'stroll' ? null : Math.atan2(to.x - player.pos.x, -(to.z - player.pos.z)) }); }
     return shot;
   }
   private near = new V(); private nearestSpot(): THREE.Vector3 { let bd = 1e18; for (const s of this.d.world.launchSpots) { const e = (s.position[0] - this.d.player.pos.x) ** 2 + (s.position[2] - this.d.player.pos.z) ** 2; if (e < bd) { bd = e; this.near.set(s.position[0], this.d.world.heightAt(s.position[0], s.position[2]), s.position[2]); } } return this.near; }

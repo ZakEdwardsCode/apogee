@@ -34,7 +34,7 @@ export function Tips(): ReactNode {
 
 export function Strip(): ReactNode {
   const career = useCareer((c) => c.on), [check, setCheck] = useState(false);
-  const a = useGame((s) => s.analysis), site = useGame((s) => s.launch.site); const b = useBench((s) => s.baseline); const phone = useMedia('(max-width: 760px)'); const p = a?.predicted, q = b?.predicted, s = a?.stages[0], t = b?.stages[0]; const airless = !SITES[site].atmosphere; const F = useFormat();
+  const a = useGame((s) => s.analysis), site = useGame((s) => s.launch.site); const b = useBench((s) => s.baseline); const phone = useMedia('(max-width: 760px), (max-height: 500px)'); const p = a?.predicted, q = b?.predicted, s = a?.stages[0], t = b?.stages[0]; const airless = !SITES[site].atmosphere; const F = useFormat();
   return <div className="ak-card ws-strip">
     <div className="ws-stats ak-scroll">
       <Stat label="Should reach" quantity="altitude" value={p?.apogee} baseline={q?.apogee} goodWhen="up" eq="coastHeight" size={phone ? 's' : 'm'} note={phone ? undefined : `from ${SITES[site].name}`} />

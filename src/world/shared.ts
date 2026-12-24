@@ -19,7 +19,7 @@ export class Shared {
     this.u = {
       wH: { value: this.heightTex }, wN: { value: this.normalTex }, wS: { value: this.shadowTex }, wD: { value: d }, wHalf: { value: hf.meta.half }, wPads: { value: pads },
       wR: { value: SITES[site].radius }, wCam: { value: new THREE.Vector3() }, wT: { value: 0 }, wWind: { value: new THREE.Vector3(0, 0, 3) },     // xz direction it blows TOWARDS, z = speed
-      wPlayer: { value: new THREE.Vector3(1e6, 0, 0) }, wBlast: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, wSlab: { value: Array.from({ length: 8 }, () => new THREE.Vector4(1e7, 1e7, 0, 0)) }, wScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
+      wPlayer: { value: new THREE.Vector3(1e6, 0, 0) }, wBlast: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, wSlab: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1e7, 1e7, 0, 0)) }, wScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
     };
   }
   private busy = false; private want: THREE.Vector3 | null = null; private done = new THREE.Vector3(9, 9, 9);
@@ -36,7 +36,7 @@ export const HEIGHT_GLSL = /* glsl */ `
 #ifndef W_HEIGHT
 #define W_HEIGHT
 uniform highp sampler2DArray wH; uniform highp sampler2D wD; uniform highp sampler2DArray wS;
-uniform float wHalf[5]; uniform highp vec4 wPads[${MAX_PADS}]; uniform float wR; uniform highp vec3 wCam; uniform float wT; uniform vec3 wWind; uniform highp vec3 wPlayer; uniform highp vec4 wBlast; uniform highp vec4 wScorch[4]; uniform highp vec4 wSlab[8];
+uniform float wHalf[5]; uniform highp vec4 wPads[${MAX_PADS}]; uniform float wR; uniform highp vec3 wCam; uniform float wT; uniform vec3 wWind; uniform highp vec3 wPlayer; uniform highp vec4 wBlast; uniform highp vec4 wScorch[4]; uniform highp vec4 wSlab[16];
 float wLev(int l, highp vec2 p) {
   highp vec2 t = (p + wHalf[l]) * (${N}.0 / (2.0 * wHalf[l])) - 0.5, i = floor(t); vec2 f = t - i; ivec2 b = ivec2(i);
   vec2 f2 = f * f, f3 = f2 * f, w0 = (1.0 - 3.0 * f + 3.0 * f2 - f3) / 6.0, w1 = (4.0 - 6.0 * f2 + 3.0 * f3) / 6.0, w3 = f3 / 6.0, w2 = 1.0 - w0 - w1 - w3;

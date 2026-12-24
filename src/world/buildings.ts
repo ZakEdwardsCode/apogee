@@ -8,8 +8,8 @@ import { rng } from './trees';
 export interface Building { group: THREE.Group; hx: number; hz: number; h: number }
 type Q = THREE.Vector3Tuple;
 const quadGeo = (a: Q, b: Q, c: Q, d: Q) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g.computeVertexNormals(); return g; };
-const signTex = (bag: Bag, w: number, h: number, bg: string, fg: string, a: string, b = '') => canvasTex(bag, w, h, c => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 ${h * (b ? .44 : .6)}px ${FONT}`; c.fillText(a, w / 2, h * (b ? .38 : .54)); if (b) { c.font = `500 ${h * .2}px ${FONT}`; c.fillText(b, w / 2, h * .76); } });
-const lit = (bag: Bag, t: THREE.Texture, rough = .5) => propMaterial(bag.own(new THREE.MeshStandardMaterial({ map: t, roughness: rough })), bag.sh);
+export const signTex = (bag: Bag, w: number, h: number, bg: string, fg: string, a: string, b = '') => canvasTex(bag, w, h, c => { c.fillStyle = bg; c.fillRect(0, 0, w, h); c.fillStyle = fg; c.textAlign = 'center'; c.textBaseline = 'middle'; c.font = `800 ${h * (b ? .44 : .6)}px ${FONT}`; c.fillText(a, w / 2, h * (b ? .38 : .54)); if (b) { c.font = `500 ${h * .2}px ${FONT}`; c.fillText(b, w / 2, h * .76); } });
+export const lit = (bag: Bag, t: THREE.Texture, rough = .5) => propMaterial(bag.own(new THREE.MeshStandardMaterial({ map: t, roughness: rough })), bag.sh);
 
 /** gabled board hut: used painted on the island and in raw timber in the Alps */
 async function gabled(bag: Bag, o: { w: number; d: number; wall: number; rise: number; eave: number; planks: THREE.Material; trim: THREE.Material; roof: THREE.Material; roofUv: number; door: THREE.Material; shutter: THREE.Material; floor: number; stone?: THREE.Material; sign?: [string, string, string, string]; porch: boolean; board: number }): Promise<THREE.Group> {
@@ -40,6 +40,21 @@ export async function coastHut(bag: Bag): Promise<Building> {
   const g = await gabled(bag, { w: 4.6, d: 3.4, wall: 2.35, rise: 1.05, eave: .45, planks, trim: white, roof, roofUv: 1.1, door: bag.paint('#ffc61a', .5), shutter: bag.paint('#ffffff', .5), floor: .55, porch: true, sign: ['PELICAN KEY', 'Launch hut', '#ffffff', '#14213d'], board: .165 });
   // surfboard and lifebuoy
   const k = new Kit(bag), ring = new THREE.TorusGeometry(.30, .075, 16, 40); k.add(bag.paint('#ff5a1f', .55), ring, at(1.95, 1.35, 1.78)); const sb = new THREE.SphereGeometry(1, 32, 16).scale(.27, 1.12, .035); k.add(bag.paint('#fff4dc', .25), sb, at(-2.52, 1.62, .9, 0, 0, -.12)); k.add(bag.paint('#e5295f', .25), new THREE.SphereGeometry(1, 32, 16).scale(.06, 1.09, .038), at(-2.52, 1.62, .9, 0, 0, -.12)); g.add(k.build('extras')); return { group: g, hx: 2.45, hz: 1.85, h: 4 };
+}
+/** where it all starts: a brown board shed with an orange tin roof */
+export async function nanShed(bag: Bag, company: string): Promise<Building> {
+  const [planks, trim, roof] = await Promise.all([bag.pbr('weathered_planks', { tint: '#f0ad6c', rough: .8, gain: 4 }), bag.pbr('rough_wood', { tint: '#f0dcc0', rough: .8 }), bag.pbr('corrugated_iron_02', { tint: '#ff6a2e', rough: .55, gain: 2.6 })]);
+  return { group: await gabled(bag, { w: 3.8, d: 2.8, wall: 2.1, rise: .95, eave: .28, planks, trim, roof, roofUv: 1.1, door: bag.paint('#6b4426', .6), shutter: bag.paint('#fff6ea', .6), floor: .16, porch: false, sign: [company.toUpperCase(), 'Nan’s shed', '#fff6ea', '#14213d'], board: .15 }), hx: 2.0, hz: 1.5, h: 3.2 };
+}
+export async function nanCottage(bag: Bag): Promise<Building> {
+  const [planks, roof, stone] = await Promise.all([bag.pbr('white_planks_clean', { tint: '#fff0cf', rough: .7, gain: 1.35 }), bag.pbr('wood_planks', { tint: '#b86a4a' }), bag.pbr('concrete_pavement', { tint: '#d8cfc0', bump: 1.6 })]), white = bag.paint('#fbf8f0', .5), r = rng(8);
+  const g = await gabled(bag, { w: 7.4, d: 5, wall: 2.55, rise: 2.1, eave: .55, planks, trim: white, roof, roofUv: 1.2, door: bag.paint('#2f8f6b', .5), shutter: bag.paint('#2f8f6b', .5), floor: .3, stone, porch: false, board: .185 });
+  const k = new Kit(bag), leaf = bag.paint('#4d8a2f', .8), blooms = [bag.paint('#ff5fa0', .7), bag.paint('#ffffff', .7), bag.paint('#ffc61a', .7), bag.paint('#e5295f', .7)];
+  k.add(stone, rbox(.8, 2.4, .8, .04), at(2.3, 4.6, -.7), 1.1).add(bag.paint('#b5583a', .8), cyl(.16, .13, .4, 16), at(2.3, 5.95, -.7)); k.add(stone, rbox(1.5, .16, .8, .03), at(-1.48, .10, 2.95), 1.1);
+  // window box, and a bed of flowers along the front
+  k.add(white, rbox(1.15, .18, .22, .02), at(1.63, 1.12, 2.68)); for (let i = 0; i < 60; i++) k.add(i % 2 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(.03 + r() * .035, 1), at(1.1 + r() * 1.06, 1.22 + r() * .14, 2.60 + r() * .18));
+  for (let i = 0; i < 150; i++) { const x = i % 3 ? -.5 + r() * 4.1 : -3.6 + r() * 1.3; k.add(i % 5 < 3 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(i % 5 < 3 ? .09 + r() * .09 : .045 + r() * .04, 1), at(x, .08 + r() * .42, 2.68 + r() * .5)); }
+  g.add(k.build('extras')); return { group: g, hx: 3.8, hz: 2.7, h: 5 };
 }
 export async function alpineHut(bag: Bag): Promise<Building> {
   const [planks, trim, roof, stone] = await Promise.all([bag.pbr('weathered_planks', { tint: '#d8a878' }), bag.pbr('rough_wood', { tint: '#c49a70' }), bag.pbr('wood_planks', { tint: '#9a8f86' }), bag.pbr('concrete_pavement', { tint: '#c9c6c0', bump: 1.6 })]);

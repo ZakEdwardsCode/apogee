@@ -15,7 +15,10 @@ import { firModel, palmModel, rng } from './trees';
 export interface Deck { x: number; z: number; hx: number; hz: number; y: number }
 export interface Lake { x: number; z: number; rx: number; rz: number; y: number }
 export interface Spot { position: Vec3; heading: number }
+/** the ready-made hut, windsock and flags of the first field: put away while a career builds its own */
+export interface Stock { hut: THREE.Group; sock: THREE.Group; flags: THREE.Group; solid: { hut: Collider[]; sock: Collider[] } }
 export interface Dressing {
+  stock: Stock; /** first unused bare patch */ freeSlab: number;
   props: { rocketStand: Spot; railRack: Spot; console: Spot }; launchSpots: { name: string; position: Vec3; blurb: string }[]; colliders: Collider[]; decks: Deck[]; lake: Lake | null;
   scatter: Scatter; cover: Cover; socks: Windsock[]; desk: { button: THREE.Object3D; cover: THREE.Object3D; lamp: THREE.MeshStandardMaterial };
 }
@@ -47,17 +50,18 @@ export const LAKES: Partial<Record<SiteId, Lake>> = { alpine: { x: -70, z: -255,
 
 export async function dress(sh: Shared, maps: { macro: THREE.Texture; splat: THREE.Texture }, bag: Bag, group: THREE.Group, sea: number | null, onProgress: (k: number, what?: string) => void): Promise<Dressing> {
   const site = sh.site, hf = sh.hf, P = PLAN[site], G = (x: number, z: number) => hf.heightAt(x, z), colliders: Collider[] = [], decks: Deck[] = [], socks: Windsock[] = [], furniture = new THREE.Group(); furniture.name = 'furniture'; group.add(furniture);
-  const slabs = sh.u.wSlab!.value as THREE.Vector4[]; let nSlab = 0; const slab = (x: number, z: number, hx: number, hz: number) => { if (nSlab < 8) slabs[nSlab++]!.set(x, z, hx, hz); };
+  const slabs = sh.u.wSlab!.value as THREE.Vector4[]; let nSlab = 0; const slab = (x: number, z: number, hx: number, hz: number) => { if (nSlab < 16) slabs[nSlab++]!.set(x, z, hx, hz); };
   const put = (o: THREE.Object3D, x: number, z: number, ry = 0, dy = 0) => { o.position.set(x, G(x, z) + dy, z); o.rotation.y = ry; furniture.add(o); return o; };
   const box = (x: number, z: number, hx: number, hz: number, rotation: number, h: number) => colliders.push({ type: 'box', x, z, hx, hz, rotation, y0: G(x, z) - 1, y1: G(x, z) + h });
   const drum = (x: number, z: number, radius: number, h: number) => colliders.push({ type: 'cylinder', x, z, radius, y0: G(x, z) - 1, y1: G(x, z) + h });
   const one = async (id: string, x: number, z: number, ry: number, dy = 0, s = 1) => { const m = await bag.model(id, id.startsWith('wooden') ? { gain: 2.8, grey: .45 } : { gain: 1.25 }); const g = new THREE.Group(); for (const p of m[0]![0]!) { const q = new THREE.Mesh(p.geometry, p.material); q.castShadow = q.receiveShadow = true; g.add(q); } g.scale.setScalar(s); g.name = id; put(g, x, z, ry, dy); return g; };
 
+  const stock: Stock = { hut: new THREE.Group(), sock: new THREE.Group(), flags: new THREE.Group(), solid: { hut: [], sock: [] } }; group.add(stock.hut, stock.sock, stock.flags); const note = (l: Collider[], from: number) => { l.push(...colliders.slice(from)); };
   // -- the first field: stand, rack, desk, building
   const face = (x: number, z: number, tx: number, tz: number) => Math.atan2(tx - x, -(tz - z)), S0 = P.spots[0]!; const stand: [number, number] = [-3.4, 33.6], rack: [number, number] = [3.6, 33.2], desk: [number, number] = [8.5, 14];
   const hDesk = face(...desk, S0.x, S0.z), [cr, rr, dk, b] = await Promise.all([cradle(bag, site), railRack(bag, site), controlDesk(bag, site), P.building(bag)]);
   dk.cover.rotation.x = 0; put(cr, ...stand, .5); put(rr, ...rack, -.35); put(dk.group, ...desk, -hDesk); drum(...stand, .75, 1.2); box(...rack, .95, .4, -.35, 1.4); box(...desk, .92, .42, -hDesk, 1.4);
-  const [bx, bz, br] = P.at; put(b.group, bx, bz, br, site === 'desert' ? 0 : .02); if (b.hx) { if (site === 'moon' || site === 'mars') drum(bx, bz, b.hx, b.h); else box(bx, bz, b.hx, b.hz, br, b.h); slab(bx, bz, b.hx * .92, b.hz * .92); } else for (const x of [-3.2, 0, 3.2]) for (const z of [-2, 2]) drum(bx + x * Math.cos(br) + z * Math.sin(br), bz - x * Math.sin(br) + z * Math.cos(br), .14, 3); onProgress(.68);
+  const [bx, bz, br] = P.at, before = colliders.length; put(b.group, bx, bz, br, site === 'desert' ? 0 : .02); if (site === 'coast') stock.hut.add(b.group); if (b.hx) { if (site === 'moon' || site === 'mars') drum(bx, bz, b.hx, b.h); else box(bx, bz, b.hx, b.hz, br, b.h); slab(bx, bz, b.hx * .92, b.hz * .92); } else for (const x of [-3.2, 0, 3.2]) for (const z of [-2, 2]) drum(bx + x * Math.cos(br) + z * Math.sin(br), bz - x * Math.sin(br) + z * Math.cos(br), .14, 3); note(stock.solid.hut, before); onProgress(.68);
   const sideways = (x: number, z: number): [number, number] => [bx + x * Math.cos(br) + z * Math.sin(br), bz - x * Math.sin(br) + z * Math.cos(br)];
 
   // -- every launch spot
@@ -65,7 +69,7 @@ export async function dress(sh: Shared, maps: { macro: THREE.Texture; splat: THR
     const rot = i ? .4 * i : 0, up = s.size ? .05 : 0; launchSpots[i] = { name: s.name, position: [s.x, G(s.x, s.z) + up, s.z], blurb: s.blurb }; const R = s.size ? s.size * .5 : 4.2;
     if (s.size) { put(await pad(bag, site, s.size, s.name.toUpperCase()), s.x, s.z); decks.push({ x: s.x, z: s.z, hx: s.size / 2, hz: s.size / 2, y: G(s.x, s.z) + .05 }); slab(s.x, s.z, s.size / 2 + .05, s.size / 2 + .05); } else furniture.add(await stakedCircle(bag, site, s.x, s.z, R, G));
     const k = R + 2.1; await Promise.all(P.crates.map(async (id, j) => { const a = 2.35 + rot + j * .17 - .2, d = k + (j % 2) * .55, x = s.x + Math.sin(a) * d, z = s.z - Math.cos(a) * d; if (i && j > 2) return; await one(id, x, z, a * 3.1 + j); drum(x, z, .42, .6); }));
-    if (P.air) { const w = new Windsock(bag, site), x = s.x + (i ? -1 : 1) * (R + 6), z = s.z - 5; put(w.group, x, z); drum(x, z, .1, 5); socks.push(w); const n = i ? 6 : 10; furniture.add(pennants(bag, site, Array.from({ length: n }, (_, j) => { const a = (j + .5) / n * Math.PI * 2 + .3, r = R + (i ? 3.4 : 5.5); return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r]; }), G, sh.u.wWind as THREE.IUniform<THREE.Vector3>, sh.u.wT as THREE.IUniform<number>)); }
+    if (P.air) { const w = new Windsock(bag, site), x = s.x + (i ? -1 : 1) * (R + 6), z = s.z - 5; put(w.group, x, z); if (!i) stock.sock.add(w.group); drum(x, z, .1, 5); if (!i) stock.solid.sock.push(colliders[colliders.length - 1]!); socks.push(w); const n = i ? 6 : 10; (i ? furniture : stock.flags).add(pennants(bag, site, Array.from({ length: n }, (_, j) => { const a = (j + .5) / n * Math.PI * 2 + .3, r = R + (i ? 3.4 : 5.5); return [s.x + Math.cos(a) * r, s.z + Math.sin(a) * r]; }), G, sh.u.wWind as THREE.IUniform<THREE.Vector3>, sh.u.wT as THREE.IUniform<number>)); }
     else for (const q of [-1, 1]) { put(tripodLight(bag), s.x + q * (R + 2.2), s.z - R * .6, -q * 2.1); drum(s.x + q * (R + 2.2), s.z - R * .6, .5, 2.4); }
     if (i) { const sg = rangeSign(bag, site, String(i + 1), s.name); const a = face(s.x, s.z, 0, 40); put(sg, s.x + Math.sin(a) * (R + 2.5), s.z - Math.cos(a) * (R + 2.5), -a + Math.PI); }
   }));
@@ -102,7 +106,7 @@ export async function dress(sh: Shared, maps: { macro: THREE.Texture; splat: THR
 
   // -- ground cover
   const cover = new Cover(sh, maps, 9); group.add(cover.group); await plants(site, bag, cover); onProgress(.95);
-  return { props: spots, launchSpots, colliders, decks, lake: LAKES[site] ?? null, scatter: sc, cover, socks, desk: { button: dk.button, cover: dk.cover, lamp: dk.lamp } };
+  return { stock, freeSlab: nSlab, props: spots, launchSpots, colliders, decks, lake: LAKES[site] ?? null, scatter: sc, cover, socks, desk: { button: dk.button, cover: dk.cover, lamp: dk.lamp } };
 }
 /** everything that never moves becomes one mesh per material and launch spot, so the shadow passes stay cheap */
 function settle(root: THREE.Group, bag: Bag, spots: SpotDef[]): void {

@@ -20,11 +20,18 @@ export interface ApogeeData extends IData {
   ready(): Promise<void>;
   listFlights(): Promise<FlightListItem[]>;
   saveNotes(id: string, notes: string): Promise<void>;
+  /** the lot; flight recordings only as far as `room` characters go, newest first */
+  shelf(room: number): Promise<Shelf>;
+  /** replaces the lot */
+  fill(s: Shelf): Promise<void>;
   sync(): Promise<void>;
   syncState(): SyncState;
   /** saved data or sync state changed */
   onChange(cb: () => void): () => void;
 }
+
+/** everything kept on this device, as one bundle */
+export interface Shelf { designs: RocketDesign[]; progress: Progress; flights: { meta: FlightListItem; tape: string | null }[] }
 
 export interface DbOptions {
   local: () => Promise<{ store: LocalStore; durable: boolean }>;
@@ -246,7 +253,7 @@ export function createDb(o: DbOptions): ApogeeData {
         packed = await (await remote()).pullTelemetry(id).catch(() => null) ?? undefined;
         if (packed) await s.put('telemetry', key(own, id), packed);
       }
-      if (!packed) throw new FriendlyError('The data for that flight could not be fetched. Check your connection and try again.');
+      if (!packed) throw new FriendlyError(current ? 'The data for that flight could not be fetched. Check your connection and try again.' : 'The recording of that flight stayed on the device it was flown on.');
       const { thumbnail: _t, spark: _s, ...rest } = f;
       return { ...rest, telemetry: await unpackTelemetry(packed) };
     },
@@ -270,6 +277,19 @@ export function createDb(o: DbOptions): ApogeeData {
       await readyP; const s = await localP, own = owner();
       await s.del('flights', key(own, id)); await s.del('telemetry', key(own, id));
       await enqueue(own, 'flight', id, 'del'); changed(); kick();
+    },
+    async shelf(room) {
+      await readyP; const s = await localP, own = owner(); const list = (await s.all<FlightListItem>('flights', own + '/')).sort((a, b) => b.createdAt - a.createdAt).slice(0, 200); let left = room;
+      const flights: Shelf['flights'] = []; for (const f of list) { let meta = f, tape: string | null = null; if (room > 0) { tape = await s.get<string>('telemetry', key(own, f.id)) ?? null; const n = (tape?.length ?? 0) + (f.thumbnail?.length ?? 0); if (n > left) { tape = null; meta = { ...f, thumbnail: null }; } else left -= n; } flights.push({ meta, tape }); }
+      return { designs: await s.all<RocketDesign>('designs', own + '/'), progress: await s.get<Progress>('progress', key(own, 'me')) ?? emptyProgress(), flights };
+    },
+    async fill(x) {
+      await readyP; const s = await localP, own = owner(); const keep = new Set(x.flights.map((f) => f.meta.id)), kept = new Set(x.designs.map((d) => d.id));
+      for (const f of await s.all<FlightListItem>('flights', own + '/')) if (!keep.has(f.id)) { await s.del('flights', key(own, f.id)); await s.del('telemetry', key(own, f.id)); }
+      for (const d of await s.all<RocketDesign>('designs', own + '/')) if (!kept.has(d.id)) await s.del('designs', key(own, d.id));
+      for (const d of x.designs) await s.put('designs', key(own, d.id), d);
+      for (const f of x.flights) { const old = await s.get<FlightListItem>('flights', key(own, f.meta.id)); await s.put('flights', key(own, f.meta.id), { ...f.meta, thumbnail: f.meta.thumbnail ?? old?.thumbnail ?? null }); if (f.tape) await s.put('telemetry', key(own, f.meta.id), f.tape); }
+      await s.put('progress', key(own, 'me'), x.progress); changed();
     },
     async getProgress() {
       await readyP;

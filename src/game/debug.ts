@@ -1,6 +1,7 @@
 /** Test hooks: window.__apogee. Development builds and ?debug only. */
 import { emit, get, makeLaunch, set, type Phase } from '@/core/store';
 import type { SiteId } from '@/core/types';
+import { enterCareer, useCareer, type Career } from '@/career/state';
 import type { Game } from './Game';
 import { useShell, wait } from './shell';
 
@@ -13,6 +14,8 @@ export function install(game: Game): void {
     step(seconds: number, dt = 1 / 30, draw = false): void { const r = game.engine.render; if (!draw) game.engine.render = () => {}; try { for (let t = 0; t < seconds - 1e-9; t += dt) game.frame(dt); } finally { game.engine.render = r; } },
     /** a still from anywhere, without moving time */
     from(p: [number, number, number], t: [number, number, number], fov = 40): void { const c = game.engine.camera; c.position.set(...p); c.up.set(0, 1, 0); c.lookAt(...t); c.fov = fov; game.engine.nearOverride = 0.05; for (let i = 0; i < 2; i++) game.engine.render({ dt: 1 / 60, time: performance.now() / 1000, camera: c, quality: game.engine.quality }); game.engine.nearOverride = null; },
+    /** a career as far along as you like */
+    career(o: Partial<Career> = {}): void { useCareer.setState({ company: 'Long Reach', ...o }); enterCareer(); useCareer.setState(o); },
     draw(dt = 1 / 60): void { game.frame(dt); },
     async go(p: Phase): Promise<void> { emit('go', { phase: p }); await quiet(); },
     async field(site: SiteId = 'coast', hour?: number): Promise<void> { const l = makeLaunch(site); if (hour !== undefined) l.timeOfDay = hour; set({ launch: l }); await api.go('field'); },

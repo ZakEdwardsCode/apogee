@@ -9,7 +9,10 @@ export class Solids {
   readonly extra: Collider[] = [];
   /** things the camera should not be inside, though people may lean over them */
   readonly soft: Collider[] = [];
-  constructor(readonly world: IWorld) {
+  constructor(readonly world: IWorld) { this.refresh(); }
+  /** after the world has gained or lost something solid */
+  refresh(): void {
+    this.grid.clear(); const { world } = this;
     for (const c of world.colliders) {
       const r = c.type === 'cylinder' ? c.radius : Math.hypot(c.hx, c.hz);
       for (let i = Math.floor((c.x - r) / CELL); i <= Math.floor((c.x + r) / CELL); i++) for (let j = Math.floor((c.z - r) / CELL); j <= Math.floor((c.z + r) / CELL); j++) { const k = key(i, j); const l = this.grid.get(k); if (l) l.push(c); else this.grid.set(k, [c]); }

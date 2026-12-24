@@ -5,13 +5,15 @@ import { useShell } from '@/game/shell';
 import { EquationHost } from '@/learn';
 import { FieldHud } from '@/ui/field';
 import { ArmedHud, FlightHud } from '@/ui/flight';
-import { Button, Icon, IconButton, uiSound, useMedia } from '@/ui/kit';
+import { Button, Icon, IconButton, uiSound, PHONE, useMedia } from '@/ui/kit';
 import { MissionToast } from '@/ui/missions';
 import { FlightJob, PadCrew } from '@/ui/career';
 import { useCareer } from '@/career/state';
 import { TitleScreen } from '@/ui/title';
+import { ClashSheet } from '@/ui/account/SaveCode';
 import { FACTS } from './facts';
 import './app.css';
+import './landscape.css';
 
 const WorkshopScreen = lazy(() => import('@/ui/workshop').then((m) => ({ default: m.WorkshopScreen })));
 const SiteScreen = lazy(() => import('@/ui/site').then((m) => ({ default: m.SiteScreen })));
@@ -30,11 +32,12 @@ function Screen(): ReactNode {
   const career = useCareer((c) => c.on);
   switch (useGame((s) => s.phase)) { case 'title': return <TitleScreen />; case 'workshop': return <WorkshopScreen />; case 'site': return career ? <HqScreen /> : <SiteScreen />; case 'field': return <><FieldHud /><FieldExtras /></>; case 'armed': return <ArmedHud />; case 'flight': return <><FlightHud /><FlightExtras /></>; case 'results': return <ResultsScreen />; case 'logbook': return <LogbookScreen />; }
 }
-const FlightExtras = (): ReactNode => { const small = useMedia('(max-width: 720px)'); return <div className={`ak-root${small ? ' is-small' : ''}`}><FlightJob /></div>; };
-const SKIP = { carryRail: 'Plant it for me', aimRail: null, fetchRocket: 'Fetch it for me', loadRocket: 'Load it for me', walkBack: 'Take me to a safe spot', ready: null } as const;
+const FlightExtras = (): ReactNode => { const small = useMedia(PHONE); return <div className={`ak-root${small ? ' is-small' : ''}`}><FlightJob /></div>; };
+const SKIP = { stroll: null, carryRail: 'Plant it for me', aimRail: null, fetchRocket: 'Fetch it for me', loadRocket: 'Load it for me', walkBack: 'Take me to a safe spot', ready: null } as const;
 /** ways round the walking, for the fifth launch of the evening */
 function FieldExtras(): ReactNode {
-  const step = useGame((s) => s.fieldStep), small = useMedia('(pointer: coarse), (max-width: 720px)'), text = SKIP[step];
+  const step = useGame((s) => s.fieldStep), small = useMedia(`(pointer: coarse), ${PHONE}`), text = SKIP[step];
+  if (step === 'stroll') return <div className={`ak-root gx-field is-stroll${small ? ' is-small' : ''}`}><button type="button" className="ak-card gx-skip" onClick={() => { uiSound('tap'); emit('go', { phase: 'site' }); }}><Icon name="left" size={20} />Back inside</button></div>;
   return <div className={`ak-root gx-field${small ? ' is-small' : ''}`}><span className="ak-card"><IconButton variant="plain" icon="left" label="Back to the workshop" onClick={() => emit('go', { phase: 'workshop' })} /></span>{text && <button type="button" className="ak-card gx-skip" onClick={() => { uiSound('tap'); window.dispatchEvent(new CustomEvent('apogee:skip')); }}><Icon name="skip" size={20} />{text}</button>}</div>;
 }
 
@@ -48,7 +51,7 @@ function Cover(): ReactNode {
 export function App(): ReactNode {
   const err = useShell((s) => s.error), booted = useShell((s) => s.booted), phase = useGame((s) => s.phase), flash = useShell((s) => s.flash);
   if (err) return <ErrorCard {...err} />;
-  return <>{booted && <Guard name={phase}><Suspense fallback={null}><Screen /></Suspense></Guard>}<EquationHost /><MissionToast /><PadCrew />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover /></>;
+  return <>{booted && <Guard name={phase}><Suspense fallback={null}><Screen /></Suspense></Guard>}<EquationHost /><MissionToast /><PadCrew /><ClashSheet />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover /></>;
 }
 export function ErrorCard({ title, text, reload }: { title: string; text: string; reload: boolean }): ReactNode {
   return <div className="ak-root gx-oops is-full"><div className="ak-card"><h1>{title}</h1><p>{text}</p>{reload && <Button variant="primary" icon="refresh" onClick={() => location.reload()}>Start again</Button>}</div></div>;

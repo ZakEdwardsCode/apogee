@@ -5,6 +5,7 @@ import { lockOn } from '@/career/parts';
 import { onLocked, startCareer, useCareer } from '@/career/state';
 import { seedStats, startClock } from '@/career/stats';
 import { db } from '@/data';
+import { startCloud } from '@/data/cloud';
 import { setPickLock, toast } from '@/ui/kit';
 import { useShell } from '@/game/shell';
 
@@ -17,5 +18,5 @@ if (!canDraw()) useShell.setState({ error: { title: 'This browser cannot draw th
 else {
   const game = new Game(canvas); startCareer(); startClock(); onLocked((u) => toast(`You need ${u.name} for that. It is £${u.price.toLocaleString('en-GB')} in the shop.`, { kind: 'bad' })); setPickLock((k) => useCareer.getState().on ? lockOn(k, useCareer.getState().owned)?.name ?? null : null); void db.ready?.().then(() => db.listFlights()).then(seedStats).catch(() => { /* nothing to count */ }); addEventListener('apogee:skip', () => game.skipStep());
   const hooks = debug ? import('@/game/debug').then((m) => m.install(game)) : Promise.resolve();
-  void hooks.then(() => game.boot()).catch((e: unknown) => { console.error(e); useShell.setState({ error: { title: 'It did not start', text: 'Something went wrong while opening the workshop. Starting again usually sorts it out.', reload: true } }); });
+  void hooks.then(() => startCloud()).then(() => game.boot()).catch((e: unknown) => { console.error(e); useShell.setState({ error: { title: 'It did not start', text: 'Something went wrong while opening the workshop. Starting again usually sorts it out.', reload: true } }); });
 }

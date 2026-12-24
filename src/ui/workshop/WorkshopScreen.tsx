@@ -27,7 +27,7 @@ export function ViewTools(): ReactNode {
     <IconButton variant="plain" icon={v.pose === 'horizontal' ? 'stand' : 'lay'} label={v.pose === 'horizontal' ? 'Stand it up' : 'Lay it down'} onClick={pose} /></div>;
 }
 export function WorkshopScreen(): ReactNode {
-  const career = useCareer((c) => c.on); const phone = useMedia('(max-width: 760px)'); const [kits, setKits] = useState(false); const past = useBench((s) => s.past.length), future = useBench((s) => s.future.length), savedAt = useBench((s) => s.savedAt); const updated = useGame((s) => s.design.updatedAt); const sel = useGame((s) => s.selected);
+  const career = useCareer((c) => c.on); const phone = useMedia('(max-width: 760px), (max-height: 500px)'); const [kits, setKits] = useState(false); const past = useBench((s) => s.past.length), future = useBench((s) => s.future.length), savedAt = useBench((s) => s.savedAt); const updated = useGame((s) => s.design.updatedAt); const sel = useGame((s) => s.selected);
   useEffect(() => {
     startBench();
     const k = (e: KeyboardEvent): void => { if ((e.target as Element | null)?.closest?.('input,textarea,[role=dialog]') || e.altKey) return; const c = e.ctrlKey || e.metaKey, q = e.key.toLowerCase(); if (c && q === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (c && q === 'y') { e.preventDefault(); redo(); } else if (c && q === 's') { e.preventDefault(); void save(); } else if (!c && q === 'x') flip('xray'); else if (!c && q === 'e') flip('explode'); else if (!c && q === 'escape' && useGame.getState().selected) set({ selected: null }); };

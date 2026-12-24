@@ -50,7 +50,7 @@ function Jump({ g, name }: { g: number; name: string }): ReactNode {
 }
 
 export function SiteScreen(): ReactNode {
-  const launch = useGame((s) => s.launch), name = useGame((s) => s.design.name), mission = useGame((s) => s.missionId); const f = useForecast(); const F = useFormat(); const phone = useMedia('(max-width: 760px)'); const site = SITES[launch.site], W = launch.weather; const a = f[launch.site]; const here = airAt(launch.site, 0, 0), ref = airAt('coast', 0, 0);
+  const launch = useGame((s) => s.launch), name = useGame((s) => s.design.name), mission = useGame((s) => s.missionId); const f = useForecast(); const F = useFormat(); const phone = useMedia('(max-width: 760px), (max-height: 500px)'); const site = SITES[launch.site], W = launch.weather; const a = f[launch.site]; const here = airAt(launch.site, 0, 0), ref = airAt('coast', 0, 0);
   const g = site.g0 / SITES.coast.g0, air = here.density / ref.density; const airy = !!site.atmosphere; const home = f.coast?.predicted.apogee; const ratio = a && home && launch.site !== 'coast' ? a.predicted.apogee / home : null; const wind = useMemo(() => BEAUFORT.find((b) => W.windSpeed <= b[0])![1], [W.windSpeed]); const bad = a?.warnings.find((w) => w.level === 'danger') ?? a?.warnings.find((w) => ['chutesUseless', 'noControl', 'railSlow'].includes(w.code));
   return (
     <div className="ak-root si-root"><div className="si-page ak-scroll">

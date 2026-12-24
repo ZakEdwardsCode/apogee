@@ -1,7 +1,7 @@
 import { useEffect, useState, type ReactNode } from 'react';
 import { emit, useGame } from '@/core/store';
 import type { FlightRecord } from '@/core/types';
-import { Button, EquationToggle, cx, useMedia } from '@/ui/kit';
+import { Button, EquationToggle, cx, PHONE, useMedia } from '@/ui/kit';
 import { useCareer } from '@/career/state';
 import { LaunchCheck, Payslip } from '@/ui/career';
 import { FlightReport } from './FlightReport';
@@ -11,7 +11,7 @@ import './results.css';
 
 /** Mount while phase === 'results'. The picture stays visible beside the report; "Watch replay" folds the report away. */
 export function ResultsScreen(): ReactNode {
-  const flight = useGame((s) => s.lastFlight), a = useGame((s) => s.analysis), design = useGame((s) => s.design), full = useReplay((s) => s.fullscreen), small = useMedia('(max-width: 720px)');
+  const flight = useGame((s) => s.lastFlight), a = useGame((s) => s.analysis), design = useGame((s) => s.design), full = useReplay((s) => s.fullscreen), small = useMedia(PHONE);
   const career = useCareer((c) => c.on && c.slip?.flightId === flight?.id), [check, setCheck] = useState(false);
   useReplayClock();
   useEffect(() => { openReplayFor(flight); return () => openReplayFor(null); }, [flight]);

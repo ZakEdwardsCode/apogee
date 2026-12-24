@@ -2,12 +2,12 @@
 import { useMemo, useState, type ReactNode } from 'react';
 import { emit } from '@/core/store';
 import { SITES } from '@/core/sites';
-import { bigOpen, build, buy, chapterOf, enterCareer, jobOpen, leaveCareer, letters, oddJobs, resetCareer, starsAll, starsIn, takeJob, testFlight, unread, useCareer, type Career } from '@/career/state';
+import { bigOpen, build, buy, chapterOf, enterCareer, jobOpen, leaveCareer, letters, oddJobs, resetCareer, starsAll, starsIn, takeJob, testFlight, unread, useCareer, visitBase, type Career } from '@/career/state';
 import { CHAPTERS, dailyId, jobById, JOBS, PEOPLE, type Job } from '@/career/jobs';
 import { UPGRADES, type Upgrade } from '@/career/parts';
 import { EXTRAS, TROPHIES } from '@/career/story';
 import { AccountButton } from '@/ui/account';
-import { Button, Icon, IconButton, Sheet, Tabs, cx, toast, uiSound, useFormat, useMedia, type IconName } from '@/ui/kit';
+import { Button, Icon, IconButton, Sheet, Tabs, cx, toast, uiSound, useFormat, PHONE, useMedia, type IconName } from '@/ui/kit';
 import { useBench } from '@/ui/workshop/state';
 import { BaseArt, Face } from './BaseArt';
 import { StatsBoard } from './StatsBoard';
@@ -29,7 +29,7 @@ function Welcome(): ReactNode {
 }
 type Tab = 'jobs' | 'shop' | 'base' | 'story' | 'stats';
 export function HqScreen(): ReactNode {
-  const c = useCareer(), [tab, setTab] = useState<Tab>('jobs'), small = useMedia('(max-width: 720px)'), ch = chapterOf(c), post = unread(c), job = jobById(c.job); if (!c.company) return <Welcome />;
+  const c = useCareer(), [tab, setTab] = useState<Tab>('jobs'), small = useMedia(PHONE), ch = chapterOf(c), post = unread(c), job = jobById(c.job); if (!c.company) return <Welcome />;
   const shop = UPGRADES.filter((u) => u.chapter <= ch && !c.owned.includes(u.id) && u.price <= c.cash).length, l = post[0], back = (): void => emit('go', { phase: 'title' });
   return <div className="ak-root hq-root"><div className="hq-page ak-scroll">
     <header className="hq-head"><IconButton icon="left" label="Back to the title" onClick={back} /><div className="ak-card hq-co"><b>{c.company}</b><span>Day {c.day}. {CHAPTERS[ch - 1]!.base}</span></div><div className="ak-card hq-cash" aria-label="Money in the bank"><b>{pounds(c.cash)}</b><span><Icon name="star" size={14} />{starsAll(c)}</span></div></header>
@@ -71,7 +71,7 @@ function Shop({ c, ch }: { c: Career; ch: number }): ReactNode {
     {later.length > 0 && <><h3>After the next big launch</h3><div className="hq-soon">{later.map((u) => <span key={u.id}><Icon name="lock" size={14} />{u.name}</span>)}</div></>}</>;
 }
 function Base({ c, ch }: { c: Career; ch: number }): ReactNode {
-  return <><p className="hq-sub">Extras for your base. They do not change how your rockets fly.</p><div className="hq-shop">{EXTRAS.filter((e) => e.chapter <= ch + 1).map((e) => { const own = c.extras.includes(e.id), shut = e.chapter > ch, can = c.cash >= e.price && !shut; return <article key={e.id} className={cx(own && 'is-own', shut && 'is-shut')}><div><b>{e.name}</b><p>{shut ? 'After the next big launch.' : e.blurb}</p></div>{own ? <span className="hq-own"><Icon name="check" size={18} />Built</span> : <Button size="s" variant={can ? 'primary' : 'secondary'} disabled={!can} aria-label={`Build ${e.name} for ${pounds(e.price)}`} onClick={() => { if (build(e.id)) { uiSound('success'); toast(`${e.name}: built`, { kind: 'good' }); } }}>{pounds(e.price)}</Button>}</article>; })}</div></>;
+  return <><Button variant="primary" icon="walk" onClick={visitBase}>Walk round your base</Button><p className="hq-sub">Everything you buy here is built outside, where you can walk up to it. Extras do not change how your rockets fly.</p><div className="hq-shop">{EXTRAS.filter((e) => e.chapter <= ch + 1).map((e) => { const own = c.extras.includes(e.id), shut = e.chapter > ch, can = c.cash >= e.price && !shut; return <article key={e.id} className={cx(own && 'is-own', shut && 'is-shut')}><div><b>{e.name}</b><p>{shut ? 'After the next big launch.' : e.blurb}</p></div>{own ? <span className="hq-own"><Icon name="check" size={18} />Built</span> : <Button size="s" variant={can ? 'primary' : 'secondary'} disabled={!can} aria-label={`Build ${e.name} for ${pounds(e.price)}`} onClick={() => { if (build(e.id)) { uiSound('success'); toast(`${e.name}: built`, { kind: 'good', action: { label: 'Go and see it', run: visitBase } }); } }}>{pounds(e.price)}</Button>}</article>; })}</div></>;
 }
 function Letters({ c }: { c: Career }): ReactNode {
   const [sure, setSure] = useState(false); const all = useMemo(() => letters(c).filter((l) => c.read.includes(l.id)).reverse(), [c]);
