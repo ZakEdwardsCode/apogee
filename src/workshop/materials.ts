@@ -48,9 +48,10 @@ export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshSt
       float bl = dot(bk, vec3(0.3, 0.59, 0.11)); radiance *= clamp(bl * 1.9 + 0.06, 0.0, 1.0);
       ${floor ? `if (uMirrorOn > 0.0) {
         vec2 mu = vMirror.xy / vMirror.w; float rg = texture2D(roughnessMap, vRoughnessMapUv).g;
-        float lod = 1.2 + rg * 2.6; vec2 px = 1.6 * exp2(lod) / vec2(textureSize(uMirror, 0)); vec3 m = vec3(0.0);
+        float lod = 0.6 + rg * 2.0; vec2 px = 1.6 * exp2(lod) / vec2(textureSize(uMirror, 0)); vec3 m = vec3(0.0);
         m += textureLod(uMirror, mu, lod).rgb * 2.0; m += textureLod(uMirror, mu + px * vec2(.7, .9), lod).rgb + textureLod(uMirror, mu + px * vec2(-.9, .6), lod).rgb + textureLod(uMirror, mu + px * vec2(.8, -.7), lod).rgb + textureLod(uMirror, mu + px * vec2(-.6, -.95), lod).rgb;
-        radiance = min(m / 6.0, vec3(3.0)) * uMirrorOn * (2.6 - 1.4 * rg); }` : ''}`;
+        float fr = 0.035 + 0.62 * pow(1.0 - saturate(dot(geometryViewDir, (viewMatrix * vec4(0.0, 1.0, 0.0, 0.0)).xyz)), 3.6);
+        radiance = vec3(0.0); reflectedLight.indirectSpecular += min(m / 6.0, vec3(2.5)) * fr * uMirrorOn * (1.15 - 0.75 * rg); }` : ''}`;
     s.fragmentShader = s.fragmentShader
       .replace('void main() {', `uniform float uFade, uTime;${vertex ? 'varying vec3 vLight;' : ''}${floor ? 'uniform sampler2D uMarks, uMirror; uniform float uMirrorOn, uBlobK; uniform vec4 uBlob; varying vec4 vMirror; varying vec3 vW;' : ''}\nuniform float uNear;\nvoid main() {${floor ? FADE : NEAR}`)
       .replace('#include <lights_fragment_begin>', DIRECT)

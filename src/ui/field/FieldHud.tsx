@@ -86,7 +86,7 @@ function Prompt({ touch }: { touch: boolean }): ReactNode {
   if (!p) return null;
   return touch
     ? <button type="button" className="af-act" onClick={() => { uiSound('tap'); emit('interact'); }}><Icon name="hand" size={30} /><span>{p.text}</span></button>
-    : <div className="af-prompt" role="status"><kbd>{p.key}</kbd><span>{p.text}</span></div>;
+    : <button type="button" className="af-prompt" onClick={(e) => { e.currentTarget.blur(); uiSound('tap'); emit('interact'); }}><kbd>{p.key}</kbd><span>{p.text}</span></button>;
 }
 
 /* ---------- aiming ---------- */

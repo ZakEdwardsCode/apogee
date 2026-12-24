@@ -658,6 +658,15 @@
    "licence": "CC0-1.0",
    "url": "https://polyhaven.com/a/wooden_picnic_table",
    "changes": "resized, re-encoded, simplified, LODs"
+  },
+  {
+   "id": "fir_sapling_medium",
+   "kind": "model",
+   "name": "Fir Sapling Medium",
+   "author": "Rob Tuytel, Rico Cilliers",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/fir_sapling_medium",
+   "changes": "twig photographs recomposed into sprites/fir_branch.webp and fir_far.webp"
   }
  ],
  "own": [

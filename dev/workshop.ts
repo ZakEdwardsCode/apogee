@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { Engine } from '../src/render/engine';
 import { Workshop } from '../src/workshop';
 import { RocketModel } from '../src/rocket/model';
+import { useGame } from '../src/core/store';
 import { makeDefaultDesign } from '../src/core/defaults';
 import type { Quality } from '../src/core/contracts';
 import type { RocketDesign } from '../src/core/types';
@@ -16,10 +17,11 @@ const model = new RocketModel(); ws.mount.add(model.group);
 function sized(kind: string): RocketDesign {
   const d = makeDefaultDesign(), s = d.stages[0]!;
   const scale = (k: number, kr: number): void => { s.body.length *= k; s.body.diameter *= kr; d.nose.length *= k; const f = s.fins!; f.rootChord *= k; f.tipChord *= k; f.sweep *= k; f.span *= kr; f.thickness *= Math.sqrt(kr); s.motor.diameter *= kr; s.motor.coreDiameter *= kr; s.motor.grainLength *= k; s.motor.throat *= kr; d.payload.length *= k; };
+  if (kind === 'two') { const t = structuredClone(s); t.id = 's2'; t.body.diameter = .068; t.body.length = .6; t.motor.diameter *= .6; t.motor.coreDiameter *= .6; t.motor.throat *= .6; if (t.fins) { t.fins.rootChord *= .6; t.fins.tipChord *= .6; t.fins.span *= .6; t.fins.sweep *= .6; } d.stages.push(t); s.adapterLength = .1; d.nose.length *= .7; }
   if (kind === 'tiny') scale(.24, .25); if (kind === 'huge') scale(3.6, 4); return d;
 }
-let pose: 'horizontal' | 'vertical' = (q.get('pose') as 'vertical') ?? 'horizontal', radius = .05;
-function setup(kind: string, p = pose): void { pose = p; const d = sized(kind); model.setDesign(d); radius = d.stages[0]!.body.diameter / 2; ws.setPose(p, model.length, radius, model.maxRadius); ws.snap(); frame(); }
+let pose: 'horizontal' | 'vertical' = (q.get('pose') as 'vertical') ?? 'horizontal';
+function setup(kind: string, p = pose): void { pose = p; const d = sized(kind); useGame.setState({ design: d }); model.setDesign(d); ws.setPose(p, model.length, model.maxRadius); ws.snap(); frame(); }
 const sph = new THREE.Spherical(3, 1.4, -.4), tgt = new THREE.Vector3();
 function frame(): void { const r = ws.cameraRig(40, innerWidth / innerHeight); sph.set(r.distance, r.polar, r.azimuth); tgt.copy(r.target); aim(); }
 function aim(): void { engine.camera.position.setFromSpherical(sph).add(tgt); engine.camera.lookAt(tgt); }
@@ -36,6 +38,7 @@ window.__shot = (o) => {
   ws.update({ dt: 0, time: t, camera: engine.camera, quality }); return engine.capture((o.w as number) ?? 960, (o.h as number) ?? 540);
 };
 window.__run = (n, dt) => { for (let i = 0; i < n; i++) ws.update({ dt, time: t += dt, camera: engine.camera, quality }); };
+(window as unknown as { __mir(k: number): unknown }).__mir = (k) => { const w = ws as unknown as { floorU: { uMirrorOn: { value: number } }; mirror: { enabled: boolean; rt: { width: number } } }; w.mirror.enabled = k > 0; return [w.floorU.uMirrorOn.value, w.mirror.rt.width]; };
 window.__info = () => { draw(0); return { ...engine.renderer.info.render, programs: engine.renderer.info.programs?.length, tex: engine.renderer.info.memory }; };
 window.__ready = true;
 if (!q.has('still')) {
@@ -43,6 +46,6 @@ if (!q.has('still')) {
   window.addEventListener('pointerdown', () => { down = true; }); window.addEventListener('pointerup', () => { down = false; });
   window.addEventListener('pointermove', (e) => { if (down) { sph.theta -= e.movementX * .005; sph.phi = THREE.MathUtils.clamp(sph.phi - e.movementY * .005, .3, 1.55); } });
   window.addEventListener('wheel', (e) => { const r = ws.cameraRig(); sph.radius = THREE.MathUtils.clamp(sph.radius * Math.exp(e.deltaY * .001), r.min, r.max); });
-  window.addEventListener('keydown', (e) => { if (e.key === 'v' || e.key === 'h') { pose = e.key === 'v' ? 'vertical' : 'horizontal'; ws.setPose(pose, model.length, radius, model.maxRadius); } const s = ({ 1: 'tiny', 2: 'default', 3: 'huge' } as Record<string, string>)[e.key]; if (s) setup(s); });
+  window.addEventListener('keydown', (e) => { if (e.key === 'v' || e.key === 'h') { pose = e.key === 'v' ? 'vertical' : 'horizontal'; ws.setPose(pose, model.length, model.maxRadius); } const s = ({ 1: 'tiny', 2: 'default', 3: 'huge' } as Record<string, string>)[e.key]; if (s) setup(s); });
   let last = performance.now(); engine.renderer.setAnimationLoop((n: number) => { const dt = Math.min(.1, Math.max(0, (n - last) / 1000)); last = n; tgt.lerp(ws.cameraRig().target, 1 - Math.exp(-dt * 4)); aim(); draw(dt); });
 }

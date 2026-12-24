@@ -16,7 +16,7 @@ export interface CoverSpec {
   grows?: (w0: number, w1: number, w2: number, w3: number) => boolean;
   tall?: string;   // GLSL multiplier for the height
 }
-const ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'], DENS: Record<Quality, number> = { low: .3, medium: .6, high: 1, ultra: 1.5 };
+const ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'], DENS: Record<Quality, number> = { low: .25, medium: .5, high: .8, ultra: 1.4 };
 const RMUL: Record<Quality, number> = { low: .6, medium: .8, high: 1, ultra: 1.25 };
 
 export function bladeClump(seed: number, blades: number, segs: number, spread: number, width: number): THREE.BufferGeometry {

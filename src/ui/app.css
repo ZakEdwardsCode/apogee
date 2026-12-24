@@ -12,3 +12,9 @@ html, body, #ui { margin: 0; height: 100%; } body { overflow: hidden; background
 @media (prefers-reduced-motion: reduce) { .gx-fact, .gx-flash { animation: none; } .gx-flash { display: none; } }
 /* on short windows the aim panel scrolls inside itself, so its button can always be reached */
 .af-aim { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }
+
+/* the on-foot prompt is a button too, for anyone who would sooner click than press E */
+button.af-prompt { border: 0; color: var(--ink); font-family: inherit; cursor: pointer; pointer-events: auto; }
+button.af-prompt:hover { background: #eef5ff; }
+/* and that button stays in view while the rest scrolls */
+.af-aim > .ak-btn { position: sticky; bottom: 0; z-index: 1; box-shadow: 0 0 0 8px #fff; }

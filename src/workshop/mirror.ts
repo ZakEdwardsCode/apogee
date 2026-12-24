@@ -3,7 +3,8 @@ import type { FloorUniforms } from './materials';
 
 /** Reflection of the room and rocket in the polished floor. Drawn once per frame at reduced size, then blurred through its mip chain. */
 export class FloorMirror {
-  private readonly rt: THREE.WebGLRenderTarget; private readonly cam = new THREE.PerspectiveCamera(); private busy = false; private last = -1;
+  private readonly rt: THREE.WebGLRenderTarget; private readonly cam = new THREE.PerspectiveCamera(); private busy = false; /** set once a frame, so that several passes over the scene cost one reflection */
+  pending = true;
   private readonly plane = new THREE.Plane(); private readonly clip = new THREE.Vector4(); private readonly q = new THREE.Vector4(); private readonly size = new THREE.Vector2(); private readonly v = new THREE.Vector3(); private readonly look = new THREE.Vector3(); private readonly up = new THREE.Vector3();
   enabled = true; scale = .5; hide: THREE.Object3D[] = [];
 
@@ -16,14 +17,12 @@ export class FloorMirror {
   private draw(r: THREE.WebGLRenderer, scene: THREE.Scene, camera: THREE.Camera): void {
     if (this.busy || !(camera instanceof THREE.PerspectiveCamera)) return;
     if (!this.enabled || camera.position.y < .02) { this.u.uMirrorOn.value = 0; return; }
-    // once per frame, however many passes ask
-    const f = r.info.render.frame; if (f === this.last) return; this.last = f;
-    this.busy = true;
+    if (!this.pending) return; this.pending = false; this.busy = true;
     const m = this.cam; m.copy(camera, false); m.matrixAutoUpdate = false;
     // reflect the camera in y = 0
     this.v.setFromMatrixPosition(camera.matrixWorld); this.look.set(0, 0, -1).transformDirection(camera.matrixWorld); this.up.set(0, 1, 0).transformDirection(camera.matrixWorld);
     this.v.y *= -1; this.look.y *= -1; this.up.y *= -1; this.up.negate();
-    m.position.copy(this.v); m.up.copy(this.up); m.lookAt(this.look.add(this.v)); m.updateMatrix(); m.updateMatrixWorld(true); m.projectionMatrix.copy(camera.projectionMatrix);
+    m.position.copy(this.v); m.up.copy(this.up); m.updateMatrix(); m.lookAt(this.look.add(this.v)); m.updateMatrix(); m.updateMatrixWorld(true); m.projectionMatrix.copy(camera.projectionMatrix);
     const tm = this.u.uMirrorMatrix.value; tm.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(m.projectionMatrix).multiply(m.matrixWorldInverse);
     // cut away everything under the floor
     this.plane.setComponents(0, 1, 0, -.004).applyMatrix4(m.matrixWorldInverse); this.clip.set(this.plane.normal.x, this.plane.normal.y, this.plane.normal.z, this.plane.constant);
@@ -35,7 +34,7 @@ export class FloorMirror {
     r.setRenderTarget(this.rt); r.clear(); r.render(scene, m);
     this.floor.visible = true; for (const o of this.hide) o.visible = true;
     r.setRenderTarget(rt); r.toneMapping = tone; r.shadowMap.autoUpdate = auto; r.autoClear = clear;
-    this.last = r.info.render.frame; this.u.uMirrorOn.value = 1; this.busy = false;
+    this.u.uMirrorOn.value = 1; this.busy = false;
   }
   dispose(): void { this.rt.dispose(); }
 }

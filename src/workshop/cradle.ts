@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { dissolve, type Section } from './materials';
+import type { Rest } from './rest';
 
 type Mat = 'white' | 'coral' | 'teal' | 'rubber' | 'steel' | 'wood' | 'navy' | 'yellow';
 
@@ -13,7 +14,7 @@ export class Cradle {
   /** height of the rocket's axis when lying down, and of its aft plane when standing */
   axis = 1.1; base = .5; floorHalf = new THREE.Vector2(.5, .3); baseRadius = .4;
   private readonly mats: Record<'t' | 'p', Record<Mat, THREE.MeshStandardMaterial>>;
-  private L = -1; private r = -1; private R = -1;
+  private L = -1; private r = -1; private R = -1; private rest!: Rest;
 
   constructor(wood: { map: THREE.Texture; normalMap: THREE.Texture; roughnessMap: THREE.Texture }) {
     const make = (s: Section): Record<Mat, THREE.MeshStandardMaterial> => {
@@ -25,11 +26,11 @@ export class Cradle {
     this.pedestal.add(this.turntable); this.group.add(this.trolley, this.pedestal);
   }
 
-  /** r = body radius, R = radius including fins */
-  fit(L: number, r: number, R: number): void {
-    L = THREE.MathUtils.clamp(L, .25, 8); r = THREE.MathUtils.clamp(r, .008, .4); R = Math.max(r, R);
-    if (Math.abs(L - this.L) < this.L * .004 && Math.abs(r - this.r) < this.r * .01 && Math.abs(R - this.R) < this.R * .02) return;
-    this.L = L; this.r = r; this.R = R; this.buildTrolley(); this.buildPedestal();
+  /** R = radius including fins */
+  fit(L: number, R: number, rest: Rest): void {
+    L = THREE.MathUtils.clamp(L, .25, 12); const r = THREE.MathUtils.clamp(rest.bodyR, .008, .6); R = Math.max(r, R); const o = this.rest as Rest | undefined, near = (a: number, b: number): boolean => Math.abs(a - b) < Math.max(.0006, this.r * .02);
+    if (o && Math.abs(L - this.L) < this.L * .004 && Math.abs(r - this.r) < this.r * .01 && Math.abs(R - this.R) < this.R * .02 && near(o.aft, rest.aft) && near(o.fore, rest.fore) && near(o.aftR, rest.aftR) && near(o.foreR, rest.foreR) && near(o.ringR, rest.ringR) && near(o.poke, rest.poke)) return;
+    this.L = L; this.r = r; this.R = R; this.rest = { ...rest }; this.buildTrolley(); this.buildPedestal();
   }
 
   private flush(parent: THREE.Object3D, set: 't' | 'p', parts: Map<Mat, THREE.BufferGeometry[]>): void {
@@ -41,7 +42,7 @@ export class Cradle {
   private buildTrolley(): void {
     const { L, r, R } = this, P = new Map<Mat, THREE.BufferGeometry[]>(), add = Cradle.add, tr = (x: number, y: number, z: number): THREE.Matrix4 => new THREE.Matrix4().makeTranslation(x, y, z);
     // the bed stops short of the tail so fins hang clear
-    const x0 = -.27 * L - Math.max(.07, r * 1.6), x1 = .29 * L + Math.max(.07, r * 1.6), len = Math.max(.52, x1 - x0), cx = (x0 + x1) / 2, w = THREE.MathUtils.clamp(r * 3.4, .34, .95), top = .78, t = .036;
+    const xa = this.rest.aft - L / 2, xf = this.rest.fore - L / 2, x0 = xa - Math.max(.09, r * 1.7), x1 = xf + Math.max(.13, r * 1.9), len = Math.max(.52, x1 - x0), cx = (x0 + x1) / 2, w = THREE.MathUtils.clamp(r * 3.4, .34, .95), top = .78, t = .036;
     const box = (m: Mat, sx: number, sy: number, sz: number, x: number, y: number, z: number, rad = .006): void => add(P, m, new RoundedBoxGeometry(sx, sy, sz, 2, Math.min(rad, sx * .45, sy * .45, sz * .45)), tr(x, y, z));
     // oak-coloured slats, with real gaps
     const n = Math.max(3, Math.round(w / .11)), sw = w / n;
@@ -63,16 +64,15 @@ export class Cradle {
     const hx = cx + len / 2, hz = w / 2 - .06, path = new THREE.CatmullRomCurve3([new THREE.Vector3(hx - .01, top - .06, -hz), new THREE.Vector3(hx + .06, top - .02, -hz), new THREE.Vector3(hx + .085, top + .07, -hz), new THREE.Vector3(hx + .09, top + .1, -hz + .04), new THREE.Vector3(hx + .09, top + .1, hz - .04), new THREE.Vector3(hx + .085, top + .07, hz), new THREE.Vector3(hx + .06, top - .02, hz), new THREE.Vector3(hx - .01, top - .06, hz)], false, 'catmullrom', .35);
     add(P, 'steel', new THREE.TubeGeometry(path, 60, .0105, 12)); add(P, 'rubber', new THREE.CylinderGeometry(.0155, .0155, Math.max(.08, 2 * hz - .16), 18).rotateX(Math.PI / 2), tr(hx + .09, top + .1, 0));
     // V-stands: a saddle tangent to the tube on both sides, on a screw column with a hand wheel
-    const pad = Math.max(.007, r * .13), arm = Math.max(.05, r * 1.35), th = Math.max(.012, r * .2), dep = Math.max(.035, r * .55), lift = Math.max(.1, r * .5, (R - r) * .35);
-    const apex = (r + pad + th / 2) * Math.SQRT2; this.axis = top + lift + apex;
-    for (const s of [-.24, .25]) {
-      const x = s * L, ay = this.axis - apex;
+    const pad = Math.max(.007, r * .13), th = Math.max(.012, r * .2), dep = Math.max(.035, r * .55), lift = Math.max(.1, r * .5, (R - r) * .35), reach = (q: number): number => (q + pad + th / 2) * Math.SQRT2;
+    this.axis = top + lift + reach(Math.max(this.rest.aftR, this.rest.foreR));
+    for (const [x, rr] of [[xa, this.rest.aftR], [xf, this.rest.foreR]] as const) {
+      const apex = reach(rr), ay = this.axis - apex, arm = Math.max(.05, rr * 1.35);
       for (const q of [-1, 1]) {
-        const M = new THREE.Matrix4().makeRotationX(-q * Math.PI / 4), d = arm / 2 + th * .2;
-        add(P, 'yellow', new RoundedBoxGeometry(dep, arm + th * .8, th, 3, Math.min(th * .4, .008)), new THREE.Matrix4().makeTranslation(x, ay + d * Math.SQRT1_2, -q * d * Math.SQRT1_2 * -1).multiply(new THREE.Matrix4().makeRotationX(q * Math.PI / 4)));
-        const pd = arm * .56, off = th / 2 + pad / 2, c = (r + pad + th / 2);   // padding, centred where the tube touches
+        const d = arm / 2 + th * .2;
+        add(P, 'yellow', new RoundedBoxGeometry(dep, arm + th * .8, th, 3, Math.min(th * .4, .008)), new THREE.Matrix4().makeTranslation(x, ay + d * Math.SQRT1_2, q * d * Math.SQRT1_2).multiply(new THREE.Matrix4().makeRotationX(q * Math.PI / 4)));
+        const pd = arm * .56, off = th / 2 + pad / 2, c = (rr + pad + th / 2);   // padding, centred where the tube touches
         add(P, 'rubber', new RoundedBoxGeometry(dep * 1.12, pd, pad, 3, pad * .45), new THREE.Matrix4().makeTranslation(x, ay + (c + off) * Math.SQRT1_2, q * (c - off) * Math.SQRT1_2).multiply(new THREE.Matrix4().makeRotationX(q * Math.PI / 4)));
-        void M;
       }
       const col = Math.max(.011, r * .16), h = ay - top;
       add(P, 'steel', new THREE.CylinderGeometry(col, col, h, 20), tr(x, top + h / 2, 0)); add(P, 'white', new THREE.CylinderGeometry(col * 1.9, col * 2.3, h * .5, 24), tr(x, top + h * .25, 0)); box('navy', Math.max(.07, dep * 1.7), .012, Math.max(.11, r * 1.5), x, top + .006, 0, .004);
@@ -93,9 +93,9 @@ export class Cradle {
     add(T, 'navy', spin([v(rt * .86, h - .044), v(rt * .86, h - .03)])); add(T, 'white', spin([v(rt * .86, h - .031), v(rt - .006, h - .031), v(rt, h - .025), v(rt, h - .006), v(rt - .006, h), v(rt * .93, h)])); add(T, 'teal', spin([v(rt * .93, h), v(rt * .93, h - .003), v(0, h - .003)]));
     for (let i = 0; i < 36; i++) { const big = i % 9 === 0, l = rt * (big ? .16 : .07), g = new THREE.BoxGeometry(rt * (big ? .018 : .009), .0016, l); add(T, big ? 'yellow' : 'white', g, new THREE.Matrix4().makeRotationY(i * Math.PI / 18).multiply(new THREE.Matrix4().makeTranslation(0, h - .0022, rt * .9 - l / 2))); }
     // support ring on posts, open in the middle so the nozzle hangs free
-    const lift = Math.max(.035, r * .95), ri = r * .72, ro = r * 1.02; this.base = h + lift;
+    const g = this.rest.ringR, lift = Math.max(.035, r * .95, this.rest.poke * 1.12 + .012 + r * .2), ri = g * .78, ro = g * 1.02; this.base = h + lift;
     add(T, 'rubber', spin([v(ri, h + lift - .001), v(ro, h + lift - .001), v(ro, h + lift - r * .07 - .003), v(ri, h + lift - r * .07 - .003), v(ri, h + lift - .001)], 48)); add(T, 'steel', spin([v(ri * .98, h + lift - r * .07 - .003), v(ro * 1.05, h + lift - r * .07 - .003), v(ro * 1.05, h + lift - r * .2 - .008), v(ri * .98, h + lift - r * .2 - .008), v(ri * .98, h + lift - r * .07 - .003)], 48));
-    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, ph = lift - r * .2 - .006, pr = Math.max(.0045, r * .09); add(T, 'yellow', new THREE.CylinderGeometry(pr, pr * 1.3, ph, 14), new THREE.Matrix4().makeTranslation(Math.cos(a) * r * .87, h + ph / 2 - .002, Math.sin(a) * r * .87)); }
+    for (let i = 0; i < 4; i++) { const a = i * Math.PI / 2 + Math.PI / 4, ph = lift - r * .2 - .006, pr = Math.max(.0045, r * .09); add(T, 'yellow', new THREE.CylinderGeometry(pr, pr * 1.3, ph, 14), new THREE.Matrix4().makeTranslation(Math.cos(a) * g * .9, h + ph / 2 - .002, Math.sin(a) * g * .9)); }
     this.flush(this.pedestal, 'p', Q); this.flush(this.turntable, 'p', T); this.baseRadius = rb;
   }
 

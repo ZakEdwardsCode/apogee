@@ -10,9 +10,11 @@ import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { FrameCtx, IWorkshop, Quality } from '../core/contracts';
+import { useGame } from '../core/store';
 import { Cradle } from './cradle';
 import { bake, cloth, nearFade, plate, type FloorUniforms, type Section } from './materials';
 import { FloorMirror } from './mirror';
+import { findRest, plainRest, type Rest } from './rest';
 
 const BASE = `${import.meta.env.BASE_URL}assets/workshop/`;
 /** the way sunlight travels; matches the bake */
@@ -45,7 +47,7 @@ export class Workshop implements IWorkshop {
   private readonly time = { value: 0 }; private readonly sections = new Map<string, Section>(); private readonly boxes = new Map<string, THREE.Box3>();
   private cradle: Cradle | null = null; private mirror: FloorMirror | null = null; private readonly key: THREE.SpotLight; private readonly rim: THREE.DirectionalLight; private readonly extras: THREE.Object3D[] = [];
   private readonly floorU: FloorUniforms = { uMarks: { value: null }, uMirror: { value: null }, uMirrorMatrix: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uBlob: { value: new THREE.Vector4(0, 0, .5, .3) }, uBlobK: { value: 0 } };
-  private L = 1.64; private r = .05; private R = .16; private k = 0; private dirty = true; private lastFit = -1; private spin = 1.02; private fov = 40; private aspect = 16 / 9; private quality: Quality | null = null; private disposed = false; private seen = false;
+  private L = 1.64; private R = .16; private k = 0; private dirty = true; private lastFit = -1; private clock = 0; private calm = false; private spin = 1.02; private fov = 40; private aspect = 16 / 9; private quality: Quality | null = null; private disposed = false; private seen = false;
   private readonly textures: THREE.Texture[] = []; private readonly rigOut: CameraRig = { target: new THREE.Vector3(), min: 1, max: 5, azimuth: -.3, polar: 1.4, distance: 3, minPolar: .35, maxPolar: 1.54 };
   private readonly qa = new THREE.Quaternion(); private readonly qb = new THREE.Quaternion(); private readonly qs = new THREE.Quaternion(); private readonly pa = new THREE.Vector3(); private readonly pb = new THREE.Vector3(); private readonly up = new THREE.Vector3(0, 1, 0); private readonly t0 = new THREE.Vector3(); private readonly ray = new THREE.Vector3();
 
@@ -151,15 +153,20 @@ export class Workshop implements IWorkshop {
   }
 
   /**
-   * Lay the rocket down or stand it up. rocketRadius is the BODY radius; pass the radius over the fins as well if you have it
-   * (RocketModel.maxRadius), so stands and turntable leave room. Cheap: call it on every design change.
+   * Lay the rocket down or stand it up. rocketRadius is the widest part, fins included (RocketModel.maxRadius).
+   * The stands find the bare tube themselves from the design in the store, so they never foul a fin. Cheap: call it on every change.
    */
-  setPose(pose: 'horizontal' | 'vertical', rocketLength: number, rocketRadius: number, finRadius = rocketRadius * 2.6): void {
-    this.pose = pose; this.L = rocketLength; this.r = rocketRadius; this.R = finRadius; this.dirty = true;
+  setPose(pose: 'horizontal' | 'vertical', rocketLength: number, rocketRadius: number): void {
+    this.pose = pose; this.L = rocketLength; this.R = rocketRadius; this.dirty = true;
     if (!this.seen) this.k = pose === 'vertical' ? 1 : 0;   // nothing on screen yet: start in place
-    if (this.lastFit < 0 || this.time.value - this.lastFit > .08) this.fit();
+    if (this.lastFit < 0 || this.clock - this.lastFit > .08) this.fit();
   }
-  private fit(): void { if (!this.cradle) return; this.cradle.fit(this.L, this.r, this.R); this.dirty = false; this.lastFit = this.time.value; this.place(this.k); }
+  private rest(): Rest {
+    const { design, analysis } = useGame.getState();
+    try { const q = findRest(design, analysis ?? undefined, this.L); if (q.bodyR <= this.R * 1.05 && Object.values(q).every(Number.isFinite)) return q; } catch { /* a design from elsewhere: hold it by the middle */ }
+    return plainRest(this.L, this.R * .38);
+  }
+  private fit(): void { if (!this.cradle) return; this.cradle.fit(this.L, this.R, this.rest()); this.dirty = false; this.lastFit = this.clock; this.place(this.k); }
 
   /** k: 0 lying .. 1 standing */
   private place(k: number): void {
@@ -169,7 +176,7 @@ export class Workshop implements IWorkshop {
     else if (k >= 1) { this.mount.quaternion.copy(this.qb); this.mount.position.set(0, base, 0); }
     else {
       // lift, swing about the middle, set down
-      const s = k * k * (3 - 2 * k), swing = THREE.MathUtils.smoothstep(k, .12, .88), hop = Math.sin(Math.PI * k) * (.12 + .06 * L);
+      const s = k * k * (3 - 2 * k), swing = THREE.MathUtils.smoothstep(k, .12, .88), hop = this.calm ? 0 : Math.sin(Math.PI * k) * (.12 + .06 * L);
       this.pa.set(0, axis, 0); this.pb.set(0, base + L / 2, 0); this.qs.slerpQuaternions(this.qa, this.qb, swing); this.mount.quaternion.copy(this.qs);
       this.mount.position.copy(this.pa.lerp(this.pb, s)); this.mount.position.y += hop; this.mount.position.sub(this.t0.set(0, L / 2, 0).applyQuaternion(this.qs));
     }
@@ -201,13 +208,13 @@ export class Workshop implements IWorkshop {
   }
 
   update(ctx: FrameCtx): void {
-    const dt = ctx.dt, cam = ctx.camera; this.time.value += dt; this.fov = cam.fov; this.aspect = cam.aspect; if (this.mirror) this.setQuality(ctx.quality); if (!this.cradle) return;
+    const dt = ctx.dt, cam = ctx.camera, calm = useGame.getState().settings.reducedMotion; if (!calm || this.time.value < .4) this.time.value += dt; this.clock += dt; this.calm = calm; this.fov = cam.fov; this.aspect = cam.aspect; if (this.mirror) { this.setQuality(ctx.quality); this.mirror.pending = true; } if (!this.cradle) return;
     let root: THREE.Object3D = this.group; while (root.parent) root = root.parent;
     if (root instanceof THREE.Scene && root.environment !== this.environment) { root.environment = this.environment; root.environmentIntensity = 1; root.environmentRotation.set(0, 0, 0); }
-    if (this.dirty && this.time.value - this.lastFit > .08) this.fit();
-    const goal = this.pose === 'vertical' ? 1 : 0, first = !this.seen; this.seen = true;
-    if (this.k !== goal) this.k = first ? goal : goal > this.k ? Math.min(1, this.k + dt / 1.25) : Math.max(0, this.k - dt / 1.25);
-    if (this.k > .5) this.spin = (this.spin + dt * this.turnSpeed) % (Math.PI * 2);
+    if (this.dirty && this.clock - this.lastFit > .08) this.fit();
+    const span = calm ? .35 : 1.25, goal = this.pose === 'vertical' ? 1 : 0, first = !this.seen; this.seen = true;
+    if (this.k !== goal) this.k = first ? goal : goal > this.k ? Math.min(1, this.k + dt / span) : Math.max(0, this.k - dt / span);
+    if (this.k > .5 && !calm) this.spin = (this.spin + dt * this.turnSpeed) % (Math.PI * 2);
     this.place(this.k);
     // light follows the middle of the rocket; the shadow map is spent only on what it needs
     const y = this.mount.position.y, mid = this.k > .5 ? y + this.L / 2 : y; this.key.target.position.set(0, mid * .55 + .2, 0); this.key.target.updateMatrixWorld(); this.key.angle = THREE.MathUtils.clamp(.3 + this.L * .055, .36, .62); this.key.shadow.focus = THREE.MathUtils.clamp((this.L * .5 + .55) / 7 / Math.tan(this.key.angle), .3, 1);
@@ -227,7 +234,7 @@ export class Workshop implements IWorkshop {
       set(id, !hit);
     }
     for (const s of this.sections.values()) {
-      const f = s.fade; f.value = this.time.value < .3 || dt === 0 ? s.target : f.value + Math.sign(s.target - f.value) * Math.min(Math.abs(s.target - f.value), dt * 3.5);
+      const f = s.fade; f.value = this.clock < .3 || dt === 0 ? s.target : f.value + Math.sign(s.target - f.value) * Math.min(Math.abs(s.target - f.value), dt * 3.5);
       const v = f.value > .003; for (const m of s.meshes) m.visible = v;
     }
   }
@@ -238,7 +245,7 @@ export class Workshop implements IWorkshop {
   }
 
   /** settles every animation at once: for stills and for entering the room */
-  snap(): void { this.k = this.pose === 'vertical' ? 1 : 0; this.fit(); for (const s of this.sections.values()) s.fade.value = s.target; this.time.value = Math.min(this.time.value, .2); }
+  snap(): void { this.k = this.pose === 'vertical' ? 1 : 0; this.fit(); for (const s of this.sections.values()) s.fade.value = s.target; }
 
   dispose(): void {
     this.disposed = true; this.group.removeFromParent(); this.cradle?.dispose(); this.mirror?.dispose(); this.key.shadow.map?.dispose();

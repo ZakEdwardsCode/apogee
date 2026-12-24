@@ -79,7 +79,7 @@ export class Engine implements IEngine {
       };
       ao.configureAOPass(0 as number, false);
       ao.autoDetectTransparency = false; ao.autosetGamma = false;
-      Object.assign(ao.configuration, { gammaCorrection: false, transparencyAware: false, aoSamples: t.aoSamples, denoiseSamples: t.ao === 2 ? 8 : 6, denoiseRadius: 10, aoRadius: 1.6, distanceFalloff: 1, intensity: 2.6, halfRes: t.ao === 1 });
+      Object.assign(ao.configuration, { gammaCorrection: false, transparencyAware: false, aoSamples: t.aoSamples, denoiseSamples: t.ao === 2 ? 8 : 6, denoiseRadius: 10, aoRadius: 1.6, distanceFalloff: 1, intensity: this.mode === 'indoor' ? 2.6 : 1.3 /* grass speckles above this */, halfRes: t.ao === 1 });
       ao.configuration.color.set(0.02, 0.025, 0.05);
       c.addPass(ao);
     }
@@ -93,7 +93,7 @@ export class Engine implements IEngine {
   }
 
   setMode(mode: 'outdoor' | 'indoor'): void {
-    this.mode = mode;
+    this.mode = mode; if (this.ao) this.ao.configuration.intensity = mode === 'indoor' ? 2.6 : 1.3;
     if (mode === 'indoor') {
       this.scene.remove(this.environment.group);
       if (!this.indoorEnv) { const p = new THREE.PMREMGenerator(this.renderer); const room = new RoomEnvironment(); this.indoorEnv = p.fromScene(room, 0.03); room.dispose(); p.dispose(); }
