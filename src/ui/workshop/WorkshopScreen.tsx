@@ -1,6 +1,8 @@
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { editDesign, emit, set, useGame } from '@/core/store';
 import { EquationToggle, Icon, IconButton, toast, useMedia } from '@/ui/kit';
+import { useCareer } from '@/career/state';
+import { JobPlate } from '@/ui/career';
 import { DataDrawer } from './DataDrawer';
 import { Inspector } from './Inspector';
 import { Rail, RailStrip } from './Rail';
@@ -25,18 +27,18 @@ export function ViewTools(): ReactNode {
     <IconButton variant="plain" icon={v.pose === 'horizontal' ? 'stand' : 'lay'} label={v.pose === 'horizontal' ? 'Stand it up' : 'Lay it down'} onClick={pose} /></div>;
 }
 export function WorkshopScreen(): ReactNode {
-  const phone = useMedia('(max-width: 760px)'); const [kits, setKits] = useState(false); const past = useBench((s) => s.past.length), future = useBench((s) => s.future.length), savedAt = useBench((s) => s.savedAt); const updated = useGame((s) => s.design.updatedAt); const sel = useGame((s) => s.selected);
+  const career = useCareer((c) => c.on); const phone = useMedia('(max-width: 760px)'); const [kits, setKits] = useState(false); const past = useBench((s) => s.past.length), future = useBench((s) => s.future.length), savedAt = useBench((s) => s.savedAt); const updated = useGame((s) => s.design.updatedAt); const sel = useGame((s) => s.selected);
   useEffect(() => {
     startBench();
     const k = (e: KeyboardEvent): void => { if ((e.target as Element | null)?.closest?.('input,textarea,[role=dialog]') || e.altKey) return; const c = e.ctrlKey || e.metaKey, q = e.key.toLowerCase(); if (c && q === 'z') { e.preventDefault(); e.shiftKey ? redo() : undo(); } else if (c && q === 'y') { e.preventDefault(); redo(); } else if (c && q === 's') { e.preventDefault(); void save(); } else if (!c && q === 'x') flip('xray'); else if (!c && q === 'e') flip('explode'); else if (!c && q === 'escape' && useGame.getState().selected) set({ selected: null }); };
     addEventListener('keydown', k); return () => removeEventListener('keydown', k);
   }, []);
   const dirty = updated !== savedAt;
-  const bar = <header className="ak-card ws-bar"><IconButton variant="plain" icon="left" label="Back to the title" onClick={() => emit('go', { phase: 'title' })} /><Name />
+  const bar = <header className="ak-card ws-bar"><IconButton variant="plain" icon="left" label={career ? 'Back to base' : 'Back to the title'} onClick={() => emit('go', { phase: career ? 'site' : 'title' })} /><Name />
     <div className="ws-bar-act"><IconButton variant="plain" icon="undo" label="Undo" disabled={!past} onClick={undo} /><IconButton variant="plain" icon="redo" label="Redo" disabled={!future} onClick={redo} /><IconButton variant="plain" icon="gallery" label="Start from another rocket" onClick={() => setKits(true)} /><span className="ws-save"><IconButton variant="plain" icon="save" label={dirty ? 'Save this rocket' : 'Saved'} onClick={() => void save()} />{dirty && <i aria-hidden="true" />}</span></div></header>;
   return (
     <div className={`ak-root ws-root${phone ? ' is-phone' : ''}${sel ? ' has-sel' : ''}`}>
-      {bar}
+      {bar}<JobPlate />
       <div className="ws-right"><ViewTools />{!phone && <div className="ak-card ws-fx"><IconButton variant="plain" icon="book" label="Logbook" onClick={() => emit('go', { phase: 'logbook' })} /><EquationToggle /></div>}</div>
       {phone ? <div className="ws-dock"><Tips /><div className="ak-card ws-dockcard"><RailStrip />{sel ? <Inspector /> : null}</div><Strip /></div> : <><Rail /><Inspector /><div className="ws-tipbox"><Tips /></div><Strip /></>}
       {phone && <div className="ws-phonefx"><IconButton icon="data" label="All the numbers" tip={false} onClick={() => useBench.setState({ data: true })} /><div className="ak-card"><EquationToggle /></div></div>}

@@ -7,6 +7,8 @@ import { FieldHud } from '@/ui/field';
 import { ArmedHud, FlightHud } from '@/ui/flight';
 import { Button, Icon, IconButton, uiSound, useMedia } from '@/ui/kit';
 import { MissionToast } from '@/ui/missions';
+import { FlightJob, PadCrew } from '@/ui/career';
+import { useCareer } from '@/career/state';
 import { TitleScreen } from '@/ui/title';
 import { FACTS } from './facts';
 import './app.css';
@@ -14,6 +16,7 @@ import './app.css';
 const WorkshopScreen = lazy(() => import('@/ui/workshop').then((m) => ({ default: m.WorkshopScreen })));
 const SiteScreen = lazy(() => import('@/ui/site').then((m) => ({ default: m.SiteScreen })));
 const ResultsScreen = lazy(() => import('@/ui/results').then((m) => ({ default: m.ResultsScreen })));
+const HqScreen = lazy(() => import('@/ui/career').then((m) => ({ default: m.HqScreen })));
 const LogbookScreen = lazy(() => import('@/ui/logbook').then((m) => ({ default: m.LogbookScreen })));
 
 /** a broken panel should not take the picture down with it */
@@ -24,8 +27,10 @@ class Guard extends Component<{ children: ReactNode; name: string }, { bad: bool
   render(): ReactNode { return this.state.bad ? <div className="ak-root gx-oops"><div className="ak-card"><p>This panel tripped over itself.</p><Button onClick={() => this.setState({ bad: false })}>Try again</Button></div></div> : this.props.children; }
 }
 function Screen(): ReactNode {
-  switch (useGame((s) => s.phase)) { case 'title': return <TitleScreen />; case 'workshop': return <WorkshopScreen />; case 'site': return <SiteScreen />; case 'field': return <><FieldHud /><FieldExtras /></>; case 'armed': return <ArmedHud />; case 'flight': return <FlightHud />; case 'results': return <ResultsScreen />; case 'logbook': return <LogbookScreen />; }
+  const career = useCareer((c) => c.on);
+  switch (useGame((s) => s.phase)) { case 'title': return <TitleScreen />; case 'workshop': return <WorkshopScreen />; case 'site': return career ? <HqScreen /> : <SiteScreen />; case 'field': return <><FieldHud /><FieldExtras /></>; case 'armed': return <ArmedHud />; case 'flight': return <><FlightHud /><FlightExtras /></>; case 'results': return <ResultsScreen />; case 'logbook': return <LogbookScreen />; }
 }
+const FlightExtras = (): ReactNode => { const small = useMedia('(max-width: 720px)'); return <div className={`ak-root${small ? ' is-small' : ''}`}><FlightJob /></div>; };
 const SKIP = { carryRail: 'Plant it for me', aimRail: null, fetchRocket: 'Fetch it for me', loadRocket: 'Load it for me', walkBack: 'Take me to a safe spot', ready: null } as const;
 /** ways round the walking, for the fifth launch of the evening */
 function FieldExtras(): ReactNode {
@@ -43,7 +48,7 @@ function Cover(): ReactNode {
 export function App(): ReactNode {
   const err = useShell((s) => s.error), booted = useShell((s) => s.booted), phase = useGame((s) => s.phase), flash = useShell((s) => s.flash);
   if (err) return <ErrorCard {...err} />;
-  return <>{booted && <Guard name={phase}><Suspense fallback={null}><Screen /></Suspense></Guard>}<EquationHost /><MissionToast />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover /></>;
+  return <>{booted && <Guard name={phase}><Suspense fallback={null}><Screen /></Suspense></Guard>}<EquationHost /><MissionToast /><PadCrew />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover /></>;
 }
 export function ErrorCard({ title, text, reload }: { title: string; text: string; reload: boolean }): ReactNode {
   return <div className="ak-root gx-oops is-full"><div className="ak-card"><h1>{title}</h1><p>{text}</p>{reload && <Button variant="primary" icon="refresh" onClick={() => location.reload()}>Start again</Button>}</div></div>;

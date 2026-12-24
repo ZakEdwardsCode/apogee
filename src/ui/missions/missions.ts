@@ -7,10 +7,10 @@ import type { EquationId } from '@/learn/ids';
 /** Flights as history needs them: list rows without telemetry will do. */
 export type PastFlight = Omit<FlightRecord, 'telemetry'>;
 export interface Outcome { met: boolean; /** what actually happened, ready to print, SI */ actual: string }
-export interface Goal { text: string; test: (f: FlightRecord, history: readonly PastFlight[]) => Outcome }
+export interface Goal { /** a height to show progress towards while flying */ height?: number; text: string; test: (f: FlightRecord, history: readonly PastFlight[]) => Outcome }
 export interface Constraint { text: string; ok: (d: RocketDesign, l: LaunchConfig) => boolean }
 export interface Mission {
-  id: string; title: string; chapter: 'First flights' | 'Speed and shape' | 'Harder ground' | 'Space';
+  id: string; title: string; chapter: string;
   site?: SiteId; /** weather this mission sets up */ wind?: number;
   brief: string; teaches: EquationId; /** one line that points at the mechanic without giving the answer away */ hint: string;
   constraints: Constraint[];
@@ -21,9 +21,9 @@ export interface Mission {
 /* ---------- things worth measuring ---------- */
 const int = (v: number): string => Math.round(v).toLocaleString('en-GB');
 export const metres = (v: number): string => (v >= 10_000 ? `${(v / 1000).toLocaleString('en-GB', { maximumFractionDigits: 1 })} km` : `${int(v)} m`);
-const ms = (v: number): string => `${v.toFixed(1)} m/s`;
-const happened = (f: PastFlight, t: string): boolean => f.events.some((e) => e.type === t);
-const intact = (f: PastFlight): boolean => !['shredded', 'motorBurst', 'padFailure'].includes(f.summary.outcome);
+export const ms = (v: number): string => `${v.toFixed(1)} m/s`;
+export const happened = (f: PastFlight, t: string): boolean => f.events.some((e) => e.type === t);
+export const intact = (f: PastFlight): boolean => !['shredded', 'motorBurst', 'padFailure'].includes(f.summary.outcome);
 const home = (f: PastFlight): boolean => f.summary.outcome === 'landed';
 
 export function propellantMass(d: RocketDesign): number {
@@ -48,15 +48,15 @@ export function physicsKey(d: RocketDesign): string {
 }
 
 /* ---------- goal builders ---------- */
-const apogee = (m: number): Goal => ({ text: `Climb past ${metres(m)}`, test: (f) => ({ met: f.summary.apogee >= m, actual: metres(f.summary.apogee) }) });
-const softer = (v: number, text = `Land slower than ${v} m/s`): Goal => ({ text, test: (f) => ({ met: f.summary.landingSpeed <= v && ['landed', 'hardLanding'].includes(f.summary.outcome), actual: f.summary.landingSpeed > 0 ? ms(f.summary.landingSpeed) : 'did not land' }) });
-const within = (m: number): Goal => ({ text: `Land within ${m} m of the pad`, test: (f) => ({ met: f.summary.drift <= m && ['landed', 'hardLanding'].includes(f.summary.outcome), actual: `${int(f.summary.drift)} m away` }) });
-const recovered: Goal = { text: 'Bring it home under a parachute', test: (f) => ({ met: home(f), actual: home(f) ? 'home safe' : 'not this time' }) };
-const mach = (m: number): Goal => ({ text: m === 1 ? 'Break Mach 1' : `Reach Mach ${m}`, test: (f) => ({ met: f.summary.maxMach >= m, actual: `Mach ${f.summary.maxMach.toFixed(2)}` }) });
-const fuel = (kg: number): Goal => ({ text: `Burn no more than ${int(kg * 1000)} g of propellant`, test: (f) => { const m = propellantMass(f.design); return { met: m <= kg * 1.0001, actual: `${int(m * 1000)} g` }; } });
-const at = (site: SiteId): Constraint => ({ text: `Fly from ${SITES[site].name}`, ok: (_, l) => l.site === site });
-const windy = (v: number): Constraint => ({ text: `Wind of ${v} m/s or more`, ok: (_, l) => l.weather.windSpeed >= v - 1e-6 });
-const stages = (n: number): Constraint => ({ text: `At least ${n} stages`, ok: (d) => d.stages.length >= n });
+export const apogee = (m: number): Goal => ({ height: m, text: `Climb past ${metres(m)}`, test: (f) => ({ met: f.summary.apogee >= m, actual: metres(f.summary.apogee) }) });
+export const softer = (v: number, text = `Land slower than ${v} m/s`): Goal => ({ text, test: (f) => ({ met: f.summary.landingSpeed <= v && ['landed', 'hardLanding'].includes(f.summary.outcome), actual: f.summary.landingSpeed > 0 ? ms(f.summary.landingSpeed) : 'did not land' }) });
+export const within = (m: number): Goal => ({ text: `Land within ${m} m of the pad`, test: (f) => ({ met: f.summary.drift <= m && ['landed', 'hardLanding'].includes(f.summary.outcome), actual: `${int(f.summary.drift)} m away` }) });
+export const recovered: Goal = { text: 'Bring it home under a parachute', test: (f) => ({ met: home(f), actual: home(f) ? 'home safe' : 'not this time' }) };
+export const mach = (m: number): Goal => ({ text: m === 1 ? 'Break Mach 1' : `Reach Mach ${m}`, test: (f) => ({ met: f.summary.maxMach >= m, actual: `Mach ${f.summary.maxMach.toFixed(2)}` }) });
+export const fuel = (kg: number): Goal => ({ text: `Burn no more than ${int(kg * 1000)} g of propellant`, test: (f) => { const m = propellantMass(f.design); return { met: m <= kg * 1.0001, actual: `${int(m * 1000)} g` }; } });
+export const at = (site: SiteId): Constraint => ({ text: `Fly from ${SITES[site].name}`, ok: (_, l) => l.site === site });
+export const windy = (v: number): Constraint => ({ text: `Wind of ${v} m/s or more`, ok: (_, l) => l.weather.windSpeed >= v - 1e-6 });
+export const stages = (n: number): Constraint => ({ text: `At least ${n} stages`, ok: (d) => d.stages.length >= n });
 
 export const MISSIONS: Mission[] = [
   {
@@ -212,11 +212,16 @@ export interface MissionResult {
   /** rules that were broken: no stars until these are fixed */
   broken: string[];
 }
-export const missionById = (id: string | null | undefined): Mission | null => MISSIONS.find((m) => m.id === id) ?? null;
+let extra: (id: string) => Mission | null = () => null;
+/** the career adds its own jobs here, scored exactly like the sandbox missions */
+export function addMissionSource(f: (id: string) => Mission | null): void { extra = f; }
+export const missionById = (id: string | null | undefined): Mission | null => (id ? MISSIONS.find((m) => m.id === id) ?? extra(id) : null);
 
 export function evaluateMission(id: string, flight: FlightRecord, history: readonly PastFlight[] = []): MissionResult | null {
   const mission = missionById(id);
-  if (!mission) return null;
+  return mission && evaluate(mission, flight, history);
+}
+export function evaluate(mission: Mission, flight: FlightRecord, history: readonly PastFlight[] = []): MissionResult {
   const broken = mission.constraints.filter((c) => !c.ok(flight.design, flight.launch)).map((c) => c.text);
   const raw = mission.stars.map((g) => ({ text: g.text, ...g.test(flight, history) }));
   const counts = !broken.length && raw[0]!.met;

@@ -74,7 +74,11 @@ export function Segmented<T extends string>({ options, value, onChange, label, s
 }
 
 /** Grid of drawn choices (nose shapes, fin planforms, materials...). */
-export function PickGrid<T extends string>({ options, value, onChange, label, showLabel = true, columns, draw }: {
+/** the career sets this; a locked choice shows a padlock and what opens it */
+let lockOf: (key: string) => string | null = () => null;
+export function setPickLock(f: typeof lockOf): void { lockOf = f; }
+export function PickGrid<T extends string>({ options, value, onChange, label, showLabel = true, columns, draw, lock }: {
+  /** kind of part, such as "nose", so padlocks can be shown */ lock?: string;
   options: { id: T; label: string; note?: string; disabled?: boolean }[]; value: T; onChange: (v: T) => void; label: string; showLabel?: boolean; columns?: number; draw: (id: T, on: boolean) => ReactNode;
 }): ReactNode {
   const cur = options.find((o) => o.id === value);
@@ -82,8 +86,8 @@ export function PickGrid<T extends string>({ options, value, onChange, label, sh
     <div className="ak-field">
       {showLabel && <div className="ak-label">{label}</div>}
       <div role="radiogroup" aria-label={label} className="ak-pick" style={columns ? { gridTemplateColumns: `repeat(${columns}, minmax(0, 1fr))` } : undefined} onKeyDown={arrowNav}>
-        {options.map((o) => <button key={o.id} type="button" role="radio" aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} disabled={o.disabled} title={o.note}
-          onClick={() => { uiSound('snap'); onChange(o.id); }}><span className="ak-pick-art">{draw(o.id, o.id === value)}</span><span className="ak-pick-name">{o.label}</span></button>)}
+        {options.map((o) => { const shut = lock ? lockOf(`${lock}:${o.id}`) : null; return <button key={o.id} type="button" role="radio" className={shut ? 'is-shut' : undefined} aria-checked={o.id === value} tabIndex={o.id === value ? 0 : -1} disabled={o.disabled} title={shut ? `Needs ${shut}` : o.note}
+          onClick={() => { uiSound('snap'); onChange(o.id); }}><span className="ak-pick-art">{draw(o.id, o.id === value)}</span><span className="ak-pick-name">{o.label}</span>{shut && <Icon name="lock" size={15} className="ak-pick-lock" />}</button>; })}
       </div>
       {cur?.note && <p className="ak-hint">{cur.note}</p>}
     </div>

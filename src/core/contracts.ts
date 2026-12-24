@@ -135,6 +135,9 @@ export interface IFlight {
   step(dt: number): FlightEvent[];
   readonly done: boolean;
   finish(): FlightSummary;                  // runs to the end if needed
+  /** open the main parachute by hand instead of at its set height; false when it is too late or there is none */
+  takeOver?(): boolean;
+  pull?(): void;
 }
 
 /* src/workshop/index.ts -> export class Workshop implements IWorkshop: the indoor set */

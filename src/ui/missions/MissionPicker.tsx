@@ -10,7 +10,7 @@ export function Stars({ n, size = 18, label = true }: { n: number; size?: number
   return <span className="am-stars" role={label ? 'img' : undefined} aria-label={label ? `${n} of 3 stars` : undefined}>{[0, 1, 2].map((i) => <Icon key={i} name={i < n ? 'star' : 'starOutline'} size={size} className={i < n ? 'is-won' : ''} />)}</span>;
 }
 const CHAPTERS = [...new Set(MISSIONS.map((m) => m.chapter))];
-export const missionNumber = (m: Mission): string => `M${String(MISSIONS.indexOf(m) + 1).padStart(2, '0')}`;
+export const missionNumber = (m: Mission): string => m.id.startsWith('c:') ? 'JOB' : `M${String(MISSIONS.indexOf(m) + 1).padStart(2, '0')}`;
 
 /** Takes the mission on and moves the launch to where it needs to be. */
 export function chooseMission(m: Mission | null): void {

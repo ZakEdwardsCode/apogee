@@ -3,6 +3,8 @@ import { useMemo, useState, type ReactNode } from 'react';
 import { editDesign, emit, set, useGame } from '@/core/store';
 import { SITES } from '@/core/sites';
 import { Button, Icon, IconButton, Stat, cx, openEquation, toast, useFormat, useMedia, type IconName } from '@/ui/kit';
+import { useCareer } from '@/career/state';
+import { LaunchCheck } from '@/ui/career';
 import { fitTips, fixFor, type Tip } from './limits';
 import { pickPart } from './Rail';
 import { undo, useBench } from './state';
@@ -31,6 +33,7 @@ export function Tips(): ReactNode {
 }
 
 export function Strip(): ReactNode {
+  const career = useCareer((c) => c.on), [check, setCheck] = useState(false);
   const a = useGame((s) => s.analysis), site = useGame((s) => s.launch.site); const b = useBench((s) => s.baseline); const phone = useMedia('(max-width: 760px)'); const p = a?.predicted, q = b?.predicted, s = a?.stages[0], t = b?.stages[0]; const airless = !SITES[site].atmosphere; const F = useFormat();
   return <div className="ak-card ws-strip">
     <div className="ws-stats ak-scroll">
@@ -40,6 +43,6 @@ export function Strip(): ReactNode {
       <Stat label="Thrust to weight" quantity="ratio" value={s?.twr} baseline={t?.twr} goodWhen="up" eq="twr" dp={1} size={phone ? 's' : 'm'} note={phone || !s ? undefined : s.twr < 1 ? 'Stuck on the pad' : s.twr < 4 ? 'A slow start' : s.twr > 25 ? 'Quite a kick' : 'Plenty'} />
       <Stat label="Weight" quantity="mass" value={a?.massWet} baseline={b?.massWet} goodWhen="down" eq="weight" size={phone ? 's' : 'm'} note={phone || !a ? undefined : `${F(a.massDry, 'mass').text} empty`} />
     </div>
-    <div className="ws-strip-act">{!phone && <Button icon="data" onClick={() => useBench.setState({ data: true })}>All the numbers</Button>}<Button variant="primary" size={phone ? 'm' : 'l'} iconRight="arrowRight" onClick={() => { set({ selected: null }); emit('go', { phase: 'site' }); }}>Take it outside</Button></div>
+    <div className="ws-strip-act">{!phone && <Button icon="data" onClick={() => useBench.setState({ data: true })}>All the numbers</Button>}<Button variant="primary" size={phone ? 'm' : 'l'} iconRight="arrowRight" onClick={() => { set({ selected: null }); if (career) setCheck(true); else emit('go', { phase: 'site' }); }}>Take it outside</Button></div><LaunchCheck open={check} onClose={() => setCheck(false)} />
   </div>;
 }

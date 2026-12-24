@@ -7,6 +7,8 @@ import { Button, Icon, IconButton, LineChart, More, PartTag, PickGrid, Segmented
 import { useLearnContext } from '@/learn/context';
 import { PidResponse } from '@/learn/diagrams';
 import { ChuteArt, FinArt, GrainArt, MaterialArt, NoseArt, PatternArt, PayloadArt, PropellantArt, SectionArt } from './art';
+import { BAY, lockOn } from '@/career/parts';
+import { useCareer } from '@/career/state';
 import { FinEditor } from './FinEditor';
 import { finsLike, maxGrainLength, maxMotorDiameter, minBodyDiameter } from './limits';
 import { undo, useBench } from './state';
@@ -30,7 +32,7 @@ const PAYLOADS: { id: PayloadType; label: string; note: string; mass: number; le
   { id: 'egg', label: 'Egg', note: 'Bring it home whole. It hates hard launches and hard landings.', mass: 0.06, length: 0.09 }, { id: 'weather', label: 'Weather', note: 'Wind, pressure and temperature sensors.', mass: 0.45, length: 0.18 }, { id: 'cubesat', label: 'Satellite', note: 'A real little spacecraft in a 10 cm cube.', mass: 1.33, length: 0.12 },
 ];
 const matOptions = (ids?: MaterialId[]): { id: MaterialId; label: string; note: string }[] => (ids ?? (Object.keys(MATERIALS) as MaterialId[])).map((id) => ({ id, label: MATERIALS[id].name, note: MATERIALS[id].blurb }));
-const MaterialPick = ({ value, onChange, label = 'Made of', ids, control }: { value: MaterialId; onChange: (m: MaterialId) => void; label?: string; ids?: MaterialId[]; control?: string }): ReactNode => <Spot id={control}><PickGrid label={label} columns={4} options={matOptions(ids)} value={value} onChange={onChange} draw={(id) => <MaterialArt id={id} />} /></Spot>;
+const MaterialPick = ({ value, onChange, label = 'Made of', ids, control }: { value: MaterialId; onChange: (m: MaterialId) => void; label?: string; ids?: MaterialId[]; control?: string }): ReactNode => <Spot id={control}><PickGrid lock="mat" label={label} columns={4} options={matOptions(ids)} value={value} onChange={onChange} draw={(id) => <MaterialArt id={id} />} /></Spot>;
 
 /** lets "To change it" links land on a picker, not only on sliders */
 function Spot({ id, children }: { id?: string; children: ReactNode }): ReactNode {
@@ -45,7 +47,7 @@ function useOpenFor(...ids: string[]): { open: boolean; onToggle: (o: boolean) =
 function Nose({ d }: { d: RocketDesign }): ReactNode {
   const n = d.nose, D = d.stages[d.stages.length - 1].body.diameter; const more = useOpenFor('nose.param', 'nose.wall', 'nose.material');
   return <>
-    <PickGrid label="Shape" options={NOSES} value={n.shape} onChange={(s) => edit((x) => { x.nose.shape = s; if (s === 'haack') x.nose.param = 0; if (s === 'power') x.nose.param = 0.5; })} draw={(id, on) => <NoseArt shape={id} on={on} />} />
+    <PickGrid lock="nose" label="Shape" options={NOSES} value={n.shape} onChange={(s) => edit((x) => { x.nose.shape = s; if (s === 'haack') x.nose.param = 0; if (s === 'power') x.nose.param = 0.5; })} draw={(id, on) => <NoseArt shape={id} on={on} />} />
     <Slider id="nose.length" label="Length" quantity="length" value={n.length} min={D * 0.8} max={D * 8} sweet={[D * 3, D * 5.5]} onChange={(v) => edit((x) => { x.nose.length = v; })} eq="dragCoefficient" />
     <Slider id="nose.ballast" label="Weight in the tip" quantity="mass" value={n.ballast} min={0} max={Math.max(0.5, D * 8)} onChange={(v) => edit((x) => { x.nose.ballast = v; })} eq="cg" hint="Pulls the balance point forward, which steadies the rocket." />
     <Swatches label="Colour" value={n.colour} onChange={(c) => edit((x) => { x.nose.colour = c; })} />
@@ -56,9 +58,10 @@ function Nose({ d }: { d: RocketDesign }): ReactNode {
     </More></>;
 }
 function Body({ d, i }: { d: RocketDesign; i: number }): ReactNode {
+  const c = useCareer(), bay = c.on ? BAY[Math.max(...[1, 2, 3, 4].filter((n) => !lockOn(`bay:${n}`, c.owned)))]! : Infinity;
   const s = d.stages[i], b = s.body, lo = minBodyDiameter(s); const top = i === d.stages.length - 1; const F = useFormat(); const more = useOpenFor('body.wall', 'body.material', 'adapter.length', 'ignitionDelay');
   return <>
-    <Slider id="body.diameter" label="Diameter" quantity="small" log value={b.diameter} min={0.018} max={0.8} limitMin={lo} limitText={`The motor${s.cluster > 1 ? 's need' : ' needs'} at least ${F(lo, 'small').text} of tube. Slim the motor to go narrower.`} onChange={(v) => edit((x) => { x.stages[i].body.diameter = v; })} eq="drag" stage={i} hint="A wider body meets more air. Double the width and drag goes up four times." />
+    <Slider id="body.diameter" label="Diameter" quantity="small" log value={b.diameter} min={0.018} max={0.8} limitMin={lo} {...(bay < 1 && { limitMax: bay - 0.0005 })} limitText={b.diameter > bay * 0.98 ? 'That is as wide as your workbench takes. The shop has a bigger one.' : `The motor${s.cluster > 1 ? 's need' : ' needs'} at least ${F(lo, 'small').text} of tube. Slim the motor to go narrower.`} onChange={(v) => edit((x) => { x.stages[i].body.diameter = v; })} eq="drag" stage={i} hint="A wider body meets more air. Double the width and drag goes up four times." />
     <Slider id="body.length" label="Length" quantity="length" log value={b.length} min={0.1} max={8} onChange={(v) => edit((x) => { x.stages[i].body.length = v; })} eq="inertia" stage={i} hint="Longer means steadier and roomier, with more skin for air to rub on." />
     <Resize />
     <More {...more}>
@@ -81,7 +84,7 @@ function Fins({ d, i }: { d: RocketDesign; i: number }): ReactNode {
   const flutter = useGame((g) => g.analysis?.stages[i]?.finFlutterSpeed); const vmax = useGame((g) => g.analysis?.predicted.maxSpeed);
   if (!f) return <div className="ws-empty"><p>No fins on this stage. Without them, or a steering nozzle, air will flip the rocket round.</p><Button variant="primary" icon="plus" onClick={() => edit((x) => { x.stages[i].fins = finsLike(x.stages[i]); })}>Add fins</Button></div>;
   return <>
-    <PickGrid label="Shape" options={PLANFORMS} columns={5} value={f.planform} onChange={(p) => ed((t) => { t.planform = p; if (p === 'swept' && t.sweep < t.rootChord * 0.7) t.sweep = t.rootChord; if (p === 'trapezoid' && t.sweep > t.rootChord) t.sweep = t.rootChord * 0.5; if (p === 'grid') t.rootChord = Math.min(t.rootChord, D * 0.8); if ((p === 'trapezoid' || p === 'swept') && t.tipChord < t.rootChord * 0.1) t.tipChord = t.rootChord * 0.4; })} draw={(id, on) => <FinArt planform={id} on={on} />} />
+    <PickGrid lock="fin" label="Shape" options={PLANFORMS} columns={5} value={f.planform} onChange={(p) => ed((t) => { t.planform = p; if (p === 'swept' && t.sweep < t.rootChord * 0.7) t.sweep = t.rootChord; if (p === 'trapezoid' && t.sweep > t.rootChord) t.sweep = t.rootChord * 0.5; if (p === 'grid') t.rootChord = Math.min(t.rootChord, D * 0.8); if ((p === 'trapezoid' || p === 'swept') && t.tipChord < t.rootChord * 0.1) t.tipChord = t.rootChord * 0.4; })} draw={(id, on) => <FinArt planform={id} on={on} />} />
     <FinEditor stage={s} fin={f} onChange={ed} />
     <Slider id="fins.span" label="Span" quantity="small" value={f.span} min={D * 0.15} max={D * 4} sweet={[D * 0.8, D * 1.6]} onChange={(v) => ed((t) => { t.span = v; })} eq="cp" stage={i} hint="Reaching further out steadies the rocket more than anything else." />
     <Spot id="fins.count"><Segmented showLabel label="How many" options={(['3', '4', '5', '6', '8'] as const).map((x) => ({ id: x, label: x }))} value={String(f.count) as '3'} onChange={(v) => ed((t) => { t.count = Number(v); })} /></Spot>
@@ -89,7 +92,7 @@ function Fins({ d, i }: { d: RocketDesign; i: number }): ReactNode {
     <More {...more}>
       <Slider id="fins.rootChord" label="Root (along the body)" quantity="small" value={f.rootChord} min={D * 0.2} max={D * 8} limitMax={Math.max(D * 0.2, s.body.length - f.offset)} limitText="That is all the tube there is to glue to." onChange={(v) => ed((t) => { t.rootChord = v; })} />
       {(f.planform === 'trapezoid' || f.planform === 'swept') && <><Slider id="fins.tipChord" label="Tip" quantity="small" value={f.tipChord} min={D * 0.05} max={D * 6} onChange={(v) => ed((t) => { t.tipChord = v; })} /><Slider id="fins.sweep" label="Sweep back" quantity="small" value={f.sweep} min={-D} max={D * 6} onChange={(v) => ed((t) => { t.sweep = v; })} /></>}
-      <PickGrid label="Edge" columns={4} options={SECTIONS} value={f.section} onChange={(v) => ed((t) => { t.section = v; })} draw={(id, on) => <SectionArt section={id} on={on} />} />
+      <PickGrid lock="edge" label="Edge" columns={4} options={SECTIONS} value={f.section} onChange={(v) => ed((t) => { t.section = v; })} draw={(id, on) => <SectionArt section={id} on={on} />} />
       <Slider id="fins.offset" label="Height above the tail" quantity="small" value={f.offset} min={0} max={Math.max(0.05, s.body.length * 0.8)} limitMax={Math.max(0, s.body.length - f.rootChord)} limitText="The fins would run off the top of this stage." onChange={(v) => ed((t) => { t.offset = v; })} />
       <Slider id="fins.cant" label="Twist" quantity="angle" value={f.cant} min={-0.087} max={0.087} step={0.00175} onChange={(v) => ed((t) => { t.cant = v; })} hint="Sets the fins at a slant so the rocket spins like an arrow." />
       <MaterialPick control="fins.material" value={f.material} onChange={(m) => ed((t) => { t.material = m; })} />
@@ -117,8 +120,8 @@ function Motor({ d, i }: { d: RocketDesign; i: number }): ReactNode {
     {c && <div className="ws-motor"><div className="ws-class"><b>{c.letterClass}</b><span>{s.cluster > 1 ? `${s.cluster} of these` : 'motor class'}</span></div><PressureGauge peak={c.peakPressure} burst={c.burstPressure} /></div>}
     {c && <LineChart series={series} yQuantity="force" height={138} title="Thrust" table={false} />}
     {c && <div className="ws-row3"><Stat size="s" label="Average" quantity="force" value={c.avgThrust} eq="thrust" stage={i} /><Stat size="s" label="Burns for" quantity="time" value={c.burnTime} eq="impulse" stage={i} /><Stat size="s" label="Total push" quantity="impulse" value={c.totalImpulse} eq="impulse" stage={i} /></div>}
-    <Spot id="motor.propellant"><PickGrid label="Propellant" columns={3} options={(Object.keys(PROPELLANTS) as PropellantId[]).map((id) => ({ id, label: PROPELLANTS[id].name, note: PROPELLANTS[id].blurb }))} value={m.propellant} onChange={(p) => em((t) => { t.propellant = p; })} draw={(id) => <PropellantArt id={id} />} /></Spot>
-    <PickGrid label="Core shape" columns={4} options={GRAINS} value={m.grain} onChange={(g) => em((t) => { t.grain = g; })} draw={(id, on) => <GrainArt grain={id} on={on} />} />
+    <Spot id="motor.propellant"><PickGrid lock="fuel" label="Propellant" columns={3} options={(Object.keys(PROPELLANTS) as PropellantId[]).map((id) => ({ id, label: PROPELLANTS[id].name, note: PROPELLANTS[id].blurb }))} value={m.propellant} onChange={(p) => em((t) => { t.propellant = p; })} draw={(id) => <PropellantArt id={id} />} /></Spot>
+    <PickGrid lock="grain" label="Core shape" columns={4} options={GRAINS} value={m.grain} onChange={(g) => em((t) => { t.grain = g; })} draw={(id, on) => <GrainArt grain={id} on={on} />} />
     <Slider id="motor.diameter" label="Width" quantity="small" log value={m.diameter} min={0.01} max={Math.max(0.6, mx)} limitMax={mx} limitText={`${s.cluster > 1 ? 'Each motor' : 'The motor'} has to fit inside the ${F(s.body.diameter, 'small').text} body. Widen the body for more.`} onChange={(v) => em((t) => { const k = v / t.diameter; t.diameter = v; t.coreDiameter *= k; })} eq="impulse" stage={i} />
     <Slider id="motor.grainLength" label="Grain length" quantity="small" log value={m.grainLength} min={0.01} max={2} limitMax={gl} limitText="No room left in the body for more. Lengthen the tube or use fewer grains." onChange={(v) => em((t) => { t.grainLength = v; })} eq="impulse" stage={i} />
     <Slider id="motor.grainCount" label="Number of grains" quantity="count" value={m.grainCount} min={1} max={8} step={1} dp={0} limitMax={Math.max(1, Math.floor((gl * m.grainCount) / m.grainLength + 1e-6))} limitText="No room for another. Lengthen the body first." onChange={(v) => em((t) => { t.grainCount = Math.round(v); })} />
@@ -142,7 +145,7 @@ function Recovery({ d }: { d: RocketDesign }): ReactNode {
     <Toggle label="Drogue" hint="A small one at the top, to fall fast but tidily" checked={!!r.drogue} onChange={(on) => edit((x) => { x.recovery.drogue = on ? mk(4.5, '#ffd21f', '#ff5a1f', 'cruciform') : null; })} />
     {r.drogue && <Slider id="recovery.drogue" label="Drogue width" quantity="length" log value={r.drogue.diameter} min={0.1} max={big / 3} onChange={(w) => edit((x) => { if (x.recovery.drogue) x.recovery.drogue.diameter = w; })} />}
     <More {...more} label="Shapes and colours">
-      {r.main && <><PickGrid label="Main shape" options={shapes} value={r.main.shape} onChange={(s) => edit((x) => { if (x.recovery.main) x.recovery.main.shape = s; })} draw={(id, on) => <ChuteArt shape={id} on={on} />} /><Swatches label="Main colour" value={r.main.colourA} onChange={(c) => edit((x) => { if (x.recovery.main) x.recovery.main.colourA = c; })} /><Swatches label="Second colour" value={r.main.colourB} onChange={(c) => edit((x) => { if (x.recovery.main) x.recovery.main.colourB = c; })} /></>}
+      {r.main && <><PickGrid lock="chute" label="Main shape" options={shapes} value={r.main.shape} onChange={(s) => edit((x) => { if (x.recovery.main) x.recovery.main.shape = s; })} draw={(id, on) => <ChuteArt shape={id} on={on} />} /><Swatches label="Main colour" value={r.main.colourA} onChange={(c) => edit((x) => { if (x.recovery.main) x.recovery.main.colourA = c; })} /><Swatches label="Second colour" value={r.main.colourB} onChange={(c) => edit((x) => { if (x.recovery.main) x.recovery.main.colourB = c; })} /></>}
       {r.drogue && <><PickGrid label="Drogue shape" options={shapes} value={r.drogue.shape} onChange={(s) => edit((x) => { if (x.recovery.drogue) x.recovery.drogue.shape = s; })} draw={(id, on) => <ChuteArt shape={id} on={on} />} /><Slider label="Wait after the top" quantity="time" value={r.drogueDelay} min={0} max={10} step={0.1} onChange={(w) => edit((x) => { x.recovery.drogueDelay = w; })} /></>}
     </More></>;
 }
@@ -206,8 +209,8 @@ export function Inspector({ className }: { className?: string }): ReactNode {
   );
 }
 export function addStage(): void {
-  const n = useGame.getState().design.stages.length; if (n >= 3) return;
+  const n = useGame.getState().design.stages.length; if (n >= 3) return; const gone = (): boolean => useGame.getState().design.stages.length === n;
   edit((x) => { const b = x.stages[0]; const s = makeStage(structuredClone({ ...b, id: undefined })); s.id = crypto.randomUUID(); s.boatTail = null; s.adapterLength = 0.06; s.motor.expansion = Math.min(s.motor.expansion, 7); if (!s.fins) s.fins = finsLike(s); s.fins.span *= 1.25; s.fins.rootChord *= 1.15; s.body.length = Math.max(0.2, s.motor.grainCount * s.motor.grainLength + s.motor.diameter * 1.4); x.stages.unshift(s); if (x.stages.length > 1 && x.stages[1].ignitionDelay < 0.3) x.stages[1].ignitionDelay = 0.8; });
-  set({ selected: { kind: 'motor', stage: 0 } }); toast('Booster stage added underneath', { action: { label: 'Undo', run: undo } });
+  if (gone()) return; set({ selected: { kind: 'motor', stage: 0 } }); toast('Booster stage added underneath', { action: { label: 'Undo', run: undo } });
 }
 export function removeStage(i: number): void { edit((x) => { if (x.stages.length > 1) x.stages.splice(i, 1); }); set({ selected: null }); toast(`Stage ${i + 1} removed`, { action: { label: 'Undo', run: undo } }); }

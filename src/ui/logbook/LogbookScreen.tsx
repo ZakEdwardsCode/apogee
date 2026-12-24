@@ -14,6 +14,7 @@ import { useReplayClock } from '../results/ReplayDriver';
 import { watchReplay } from '../results/ResultsScreen';
 import { OUTCOMES } from '../results/story';
 import { diffDesigns } from './diff';
+import { StatsBoard } from '@/ui/career/StatsBoard';
 import '../results/results.css';
 import './logbook.css';
 
@@ -179,7 +180,7 @@ function Records({ flights, onOpen }: { flights: FlightListItem[]; onOpen: (id: 
     <div className="al-records"><p className="al-total">{user ? `${user.name}, you have` : 'You have'} flown <b>{flights.length}</b> {flights.length === 1 ? 'time' : 'times'}, spent <b>{fmt(flights.reduce((s, f) => s + f.summary.flightTime, 0), 'time', { dp: 0 }).text}</b> in the air and brought <b>{down.length}</b> home.</p>
       <ul className="al-cards">{cards.map((c) => <li key={c.label}><button type="button" disabled={!c.f} onClick={() => c.f && onOpen(c.f.id)}><span><Icon name={c.icon} size={24} />{c.label}</span><b>{c.f ? c.say(c.f) : 'Still open'}</b><small>{c.f ? `${c.f.design.name} at ${SITES[c.f.launch.site].name}` : 'Nobody has done it yet'}</small></button></li>)}</ul>
       <h2>Best height at each place</h2>
-      <SiteBars flights={flights} onOpen={onOpen} /></div>
+      <SiteBars flights={flights} onOpen={onOpen} /><h2>Everything, ever</h2><StatsBoard /></div>
   );
 }
 /** Bars share a log scale, because the Moon is not playing by the same rules. */

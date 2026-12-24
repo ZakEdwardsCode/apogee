@@ -123,8 +123,13 @@ export class Flight implements IFlight {
     const e = this.fresh; this.fresh = []; return e;
   }
 
+  /** the pilot has taken the main parachute off its altimeter: nothing opens until pull() */
+  private hands = false; private pulled = false;
+  takeOver(): boolean { if (this._done || this.mainTried || this.touched || !this.design.recovery.main) return false; this.hands = true; return true; }
+  pull(): void { if (this.hands) this.pulled = true; }
+
   finish(): FlightSummary {
-    let guard = 0;
+    let guard = 0; if (!this.pulled) this.hands = false; // skipping ahead hands the job back to the altimeter
     while (!this._done && guard++ < 3e6) this.advance();
     if (!this._done) this.end(this.outcome ?? 'crashed');
     this.target = this.t; this.publish(this.t); this.fresh = [];
@@ -290,7 +295,7 @@ export class Flight implements IFlight {
     if (this.apogeeT < Infinity && !this.burning && this.sepT === Infinity && vs < 0) {
       const R = this.design.recovery, ready = this.t >= this.apogeeT + max(0, fin(R.drogueDelay)), low = hag <= max(0, fin(R.mainAltitude));
       const vacuum = !this.site.atmosphere;
-      if (ready && R.main && !this.mainTried && low) {
+      if (R.main && !this.mainTried && (this.hands ? this.pulled : ready && low)) {
         this.mainTried = true; b.dMain = max(0.01, fin(R.main.diameter)); b.cdsMain = chuteCdS(R.main); b.inflMain = 0; b.mode = 'hang';
         this.fire('main', vacuum ? 'The main parachute is out, but there is no air to fill it.' : 'Main parachute out.');
       } else if (ready && R.drogue && !this.drogueTried && !this.mainTried) {

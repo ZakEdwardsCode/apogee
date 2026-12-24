@@ -114,6 +114,9 @@ export interface Actions {
   abort: void;
   /** skip to the end of the flight, keeping the physics */
   skipFlight: void;
+  /** take the main parachute off automatic, then open it */
+  takeOver: void;
+  pullChute: void;
   /** relaunch same rocket, same spot */
   relaunch: void;
   replay: { flight: FlightRecord };
@@ -135,6 +138,9 @@ export function emit<K extends keyof Actions>(k: K, ...p: Actions[K] extends voi
 }
 
 /** Edits the current design immutably; analysis is recomputed by the sim bridge (src/game/analysis.ts). */
+let guard: ((next: RocketDesign, was: RocketDesign) => boolean) | null = null;
+/** the career uses this to say no to parts that have not been bought */
+export function setEditGuard(f: typeof guard): void { guard = f; }
 export function editDesign(fn: (d: RocketDesign) => void): void {
-  const d = structuredClone(get().design); fn(d); d.updatedAt = Date.now(); set({ design: d });
+  const d = structuredClone(get().design); fn(d); if (guard && !guard(d, get().design)) return; d.updatedAt = Date.now(); set({ design: d });
 }

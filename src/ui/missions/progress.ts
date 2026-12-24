@@ -6,7 +6,7 @@ import { evaluateMission, type MissionResult } from './missions';
 
 /** Scores a finished flight against its mission and keeps the best result. Safe to call twice. */
 export async function awardMission(flight: FlightRecord): Promise<{ result: MissionResult; before: number } | null> {
-  if (!flight.missionId) return null;
+  if (!flight.missionId || flight.missionId.startsWith('c:')) return null; // the career keeps its own books
   const history = flight.missionId === 'thin-air' ? await db.listFlights() : [];
   const result = evaluateMission(flight.missionId, flight, history);
   if (!result) return null;
