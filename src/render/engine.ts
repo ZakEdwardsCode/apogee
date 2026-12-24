@@ -164,6 +164,8 @@ export class Engine implements IEngine {
       env.prepare(cam, size.x, size.y, this.capturing ? 10 : 1);
       if (env.envMap && this.scene.environment !== env.envMap) this.scene.environment = this.envAssigned = env.envMap;
       ev += env.autoEv;
+      // blue sky is dimmest overhead: open the iris when looking up from low down, as an eye would
+      if (env.site !== 'moon') ev += 1.5 * THREE.MathUtils.smoothstep(cam.getWorldDirection(this.fwd).y, 0.15, 0.8) * (1 - THREE.MathUtils.smoothstep(cam.position.y, 6000, 18000)) * THREE.MathUtils.smoothstep(env.sunDirection.y, 0, 0.15);
       f.set('uSat', env.look.saturation); f.set('uWarm', env.look.warmth); f.set('uVig', 0.3);
       // where is the sun on the picture?
       const s = env.sunDirection; cam.getWorldDirection(this.fwd);

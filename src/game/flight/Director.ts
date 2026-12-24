@@ -110,7 +110,7 @@ export class Director {
       // a spring with the target's own angular speed fed forward, so a fast climb stays in the picture and only surprises lag
       const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; if (first || dt < 1e-5) this.dirV.set(0, 0, 0); else this.dirV.subVectors(d, this.dir0).divideScalar(dt); if (this.dirV.lengthSq() > 9) this.dirV.setLength(3);
       for (let i = 0; i < n; i++) { this.prevAcc.copy(first ? d : this.dir0).lerp(d, (i + 1) / n).sub(this.aim).multiplyScalar(60 * h); this.aimV.add(this.prevAcc).addScaledVector(this.prevAcc.subVectors(this.dirV, this.aimV), Math.min(1, 14 * h)); this.aim.addScaledVector(this.aimV, h); } this.dir0.copy(d); this.aim.normalize();
-      const off = Math.acos(clamp(this.aim.dot(d), -1, 1)), lim = 0.22 * THREE.MathUtils.degToRad(this.fov); if (off > lim) this.aim.lerp(d, 1 - lim / off).normalize();
+      const off = Math.acos(clamp(this.aim.dot(d), -1, 1)), lim = 0.09 * THREE.MathUtils.degToRad(this.fov); if (off > lim) this.aim.lerp(d, 1 - lim / off).normalize();
       const want = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * (cam === 'landing' ? 1.5 : 2) / far)) * this.zoom, 0.45, cam === 'landing' ? 46 : 50); this.fov = first ? want : damp(this.fov, want, 4.5, dt);
       const w = S.reduced ? 0 : THREE.MathUtils.degToRad(this.fov) * 0.012; sh.target.copy(this.aim); sh.target.x += Math.sin(this.t * 1.7) * w; sh.target.y += Math.sin(this.t * 2.3 + 1) * w; sh.target.multiplyScalar(far).add(sh.pos); sh.fov = this.fov; this.near = clamp(far * 0.025, 0.08, 400);
       if (cam === 'landing' && far < 60) this.near = 0.08;
