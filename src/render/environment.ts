@@ -4,7 +4,7 @@ import type { SiteId, Weather } from '@/core/types';
 import { Atmosphere, patchHaze } from './atmosphere';
 import { Clouds } from './clouds';
 import { HAZE_GLSL } from './haze.glsl';
-import { makeNoise, type NoiseSet } from './noise';
+import { loadNoise } from './noise';
 import { Ocean, type Bounds, type HeightSource } from './ocean';
 import { SunShadow, patchShadowChunk } from './shadows';
 import { ENV_FRAG, PLANET_GLSL, Sky } from './sky';
@@ -26,7 +26,7 @@ export class Environment implements IEnvironment {
   /** the photographed sky used for reflections and fill light */
   envMap: THREE.Texture | null = null;
 
-  private atmo = new Atmosphere(); private noise: NoiseSet; private clouds: Clouds; private sky: Sky; private sea: Ocean;
+  private atmo = new Atmosphere(); private noise: ReturnType<typeof loadNoise>; private clouds: Clouds; private sky: Sky; private sea: Ocean;
   private shadow: SunShadow; private quality: Quality = 'high';
   private moonDir = new THREE.Vector3(-0.35, 0.62, -0.5).normalize();
   private lightDir = v3(); private night = v3(); private up = v3(); private col = new THREE.Color(); private amb = new THREE.Color();
@@ -37,7 +37,7 @@ export class Environment implements IEnvironment {
 
   constructor(private renderer: THREE.WebGLRenderer) {
     patchShadowChunk();
-    this.noise = makeNoise(renderer, 128);
+    this.noise = loadNoise(base + 'noise.bin');
     this.haze = { uniforms: this.atmo.uniforms, glsl: HAZE_GLSL };
     this.clouds = new Clouds(this.atmo.uniforms, this.noise);
     this.sky = new Sky(this.atmo, this.noise, this.clouds.uniforms);
@@ -70,7 +70,7 @@ export class Environment implements IEnvironment {
     const load = (name: string): Promise<THREE.Texture | null> => this.loader.loadAsync(base + name).then(t => {
       t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; t.wrapS = t.wrapT = THREE.ClampToEdgeWrapping; return t;
     }).catch(() => { console.warn('[render] missing ' + name); return null; });
-    const [near, far, earth] = await Promise.all([load(`${site}_near.webp`), load(`${site}_far.webp`), site === 'moon' && !this.earth ? load('earth_globe.webp') : this.earth]);
+    const [near, far, earth] = await Promise.all([load(`${site}_near.webp`), load(`${site}_far.webp`), site === 'moon' && !this.earth ? load('earth_globe.webp') : this.earth, this.noise.load().catch(() => { console.warn('[render] missing noise'); })]);
     if (token !== this.token) { near?.dispose(); far?.dispose(); return; }
     this.maps.forEach(t => t.dispose()); this.maps = [];
     const p = this.sky.planetUniforms;

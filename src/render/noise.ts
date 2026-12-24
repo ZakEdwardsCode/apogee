@@ -46,7 +46,22 @@ void main() {
 
 export interface NoiseSet { vol: THREE.Data3DTexture; flat: THREE.Texture; dispose(): void }
 
-/** Tileable noise made on the GPU once at start-up. vol: 3-D cloud shapes, flat: 512 px general-purpose. */
+const SIDE = 128, FLAT = 512;
+/** The same noise, worked out beforehand. Turning the code that makes it into something the chip can run takes some browsers so long that they give up on the page. */
+export function loadNoise(url: string): NoiseSet & { load(): Promise<void> } {
+  const vol = new THREE.Data3DTexture(new Uint8Array(4), 1, 1, 1); vol.format = THREE.RGBAFormat; vol.wrapS = vol.wrapT = vol.wrapR = THREE.RepeatWrapping; vol.minFilter = vol.magFilter = THREE.LinearFilter; vol.needsUpdate = true;
+  const flat = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); flat.wrapS = flat.wrapT = THREE.RepeatWrapping; flat.minFilter = THREE.LinearMipmapLinearFilter; flat.magFilter = THREE.LinearFilter; flat.anisotropy = 8; flat.generateMipmaps = true; flat.needsUpdate = true;
+  let job: Promise<void> | null = null;
+  const work = async (): Promise<void> => {
+    const res = await fetch(url); if (!res.ok || !res.body) throw new Error('noise ' + res.status);
+    const d = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = SIDE ** 3 + FLAT * FLAT; if (d.length !== n * 4) throw new Error('noise size');
+    const px = new Uint8Array(n * 4); for (let c = 0; c < 4; c++) { let v = 0; for (let i = 0, o = c * n; i < n; i++) { v = v + d[o + i]! & 255; px[i * 4 + c] = v; } }
+    vol.dispose(); vol.image = { data: px.subarray(0, SIDE ** 3 * 4), width: SIDE, height: SIDE, depth: SIDE }; vol.needsUpdate = true;
+    flat.dispose(); flat.image = { data: px.subarray(SIDE ** 3 * 4), width: FLAT, height: FLAT }; flat.needsUpdate = true;
+  };
+  return { vol, flat, load: () => (job ??= work().catch((e: unknown) => { job = null; throw e; })), dispose() { vol.dispose(); flat.dispose(); } };
+}
+/** Tileable noise made on the GPU. vol: 3-D cloud shapes, flat: 512 px general-purpose. tools/bake-noise.cjs keeps the result as a file. */
 export function makeNoise(r: THREE.WebGLRenderer, size = 128): NoiseSet {
   const vol = new THREE.WebGL3DRenderTarget(size, size, size, { depthBuffer: false, generateMipmaps: false });
   vol.texture.wrapS = vol.texture.wrapT = vol.texture.wrapR = THREE.RepeatWrapping;

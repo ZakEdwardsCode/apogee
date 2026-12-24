@@ -142,6 +142,30 @@ export class Engine implements IEngine {
     this.renderer.setSize(this.w, this.h, !(this.renderer.domElement.style.width === '100%'));
   }
 
+  /**
+   * Hands a new place to the graphics chip a little at a time: pictures first, then its programs a few at once, each built in the background.
+   * Everything in a single frame can take long enough for a browser to decide the page has hung and take the picture away.
+   */
+  async warm(root: THREE.Object3D, ctx: FrameCtx, alive: () => boolean): Promise<void> {
+    const r = this.renderer, cam = this.camera, breath = (): Promise<void> => new Promise((ok) => setTimeout(ok, 16));
+    if (this.mode === 'outdoor') { const e = this.environment; e.update(ctx); await breath(); const s = r.getDrawingBufferSize(new2); e.prepare(cam, s.x, s.y, 1); if (e.envMap) this.scene.environment = this.envAssigned = e.envMap; await breath(); }
+    const jobs = new Map<string, THREE.Object3D>(), pics = new Set<THREE.Texture>();
+    for (const top of this.mode === 'outdoor' ? [root, this.environment.group] : [root]) top.traverse((o) => {
+      const m = o as THREE.Mesh; if (!m.material || !m.geometry) return;
+      for (const mat of Array.isArray(m.material) ? m.material : [m.material]) {
+        const a = m.geometry.attributes; jobs.set([mat.uuid, (o as THREE.InstancedMesh).isInstancedMesh, !!(o as THREE.InstancedMesh).instanceColor, (o as THREE.SkinnedMesh).isSkinnedMesh, m.receiveShadow, !!a.color, !!a.tangent, !!a.uv1, !!a.normal].join(), o);
+        const take = (v: unknown): void => { if (v instanceof THREE.Texture && !v.isRenderTargetTexture && v.image) pics.add(v); }; Object.values(mat).forEach(take); if (mat instanceof THREE.ShaderMaterial) Object.values(mat.uniforms).forEach((u) => take(u.value));
+      }
+    });
+    let n = 0; for (const t of pics) { if (!alive()) return; r.initTexture(t); if (++n % 3 === 0) await breath(); }
+    const todo = [...jobs.values()];
+    for (let i = 0; i < todo.length && alive(); i += 3) {
+      const was = r.getRenderTarget(); r.setRenderTarget(this.composer.inputBuffer); // programs differ with what they draw into
+      const wait = todo.slice(i, i + 3).map((o) => { const kids = o.children; o.children = []; try { return r.compileAsync(o, cam, this.scene); } finally { o.children = kids; } }); r.setRenderTarget(was);
+      await Promise.race([Promise.all(wait), new Promise((ok) => setTimeout(ok, 20_000))]);
+    }
+  }
+
   render(ctx: FrameCtx): void {
     const cam = this.camera, r = this.renderer, env = this.environment;
     r.info.reset();

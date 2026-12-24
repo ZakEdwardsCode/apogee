@@ -7,5 +7,6 @@ const TYPE = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css
 createServer(async (q, r) => {
   const u = new URL(q.url, 'http://x');
   if (u.pathname === '/api/save') { const b = []; for await (const c of q) b.push(c); const a = await POST(new Request('http://x/api/save', { method: 'POST', headers: { 'sec-fetch-site': q.headers['sec-fetch-site'] ?? 'same-origin' }, body: Buffer.concat(b) })); r.writeHead(a.status, { 'content-type': 'application/json' }); r.end(await a.text()); return; }
+  if (u.pathname === '/api/report') { const b = []; for await (const c of q) b.push(c); console.log('REPORT', Buffer.concat(b).toString()); r.writeHead(204); r.end(); return; }
   const f = normalize(u.pathname === '/' ? '/index.html' : decodeURIComponent(u.pathname)); try { const b = await readFile(join(dir, f)); r.writeHead(200, { 'content-type': TYPE[extname(f)] ?? 'application/octet-stream' }); r.end(b); } catch { r.writeHead(404); r.end(); }
 }).listen(+port, () => console.log('up', port));
