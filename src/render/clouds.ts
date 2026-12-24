@@ -8,8 +8,8 @@ import type { CloudLook } from './sites';
 /** view ray through each pixel, world space, z-depth 1 */
 export const RAY_VERT = /* glsl */ `
 varying highp vec3 vRay; varying vec2 vUv; uniform highp vec2 hzProj;
-uniform highp mat4 uCamWorld; uniform float uFarPlane;
-void main() { vUv = uv; vRay = mat3(uCamWorld) * vec3(position.xy * hzProj, -1.0); gl_Position = vec4(position.xy, uFarPlane, 1.0); }`;
+uniform highp mat4 uCamWorld; uniform float uFarPlane; uniform highp vec2 uJit; // uJit is only ever set for the march
+void main() { vUv = uv; vRay = mat3(uCamWorld) * vec3((position.xy + uJit) * hzProj, -1.0); gl_Position = vec4(position.xy, uFarPlane, 1.0); }`;
 
 export const DENSITY_GLSL = /* glsl */ `
 uniform highp sampler3D tVol; uniform sampler2D tFlat;
@@ -125,8 +125,8 @@ void main() {
         od *= cDeck.w;
         float hn = clamp((h - cDeck.x) / thick, 0.0, 1.0);
         // three octaves of ever softer scattering stand in for light bouncing many times inside
-        vec3 S = cSunCol * (min(ph0, 1.2) * exp(-od) + ph1 * 0.62 * exp(-od * 0.32) + ph2 * 0.75 * exp(-od * 0.09)) * 1.8 * (1.0 - 0.4 * exp(-d * 4.0) * (0.5 - 0.5 * cs));
-        S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.35 + 0.5 * (1.0 - d * 0.6));
+        vec3 S = cSunCol * (min(ph0, 1.2) * exp(-od) + ph1 * 0.62 * exp(-od * 0.45) + ph2 * 0.75 * exp(-od * 0.13)) * mix(2.5, 1.95, fine) * (1.0 - 0.4 * exp(-d * 4.0) * (0.5 - 0.5 * cs)) * mix(mix(0.95, 0.6, smoothstep(0.03, 0.35, -dir.y)), 1.12, smoothstep(0.0, 0.6, hn));
+        S += mix(cAmbLow, cAmbTop, sqrt(hn)) * (0.35 + 0.5 * (1.0 - d * 0.6)) * (cShape.x > 0.5 ? 0.45 + 0.9 * hn : 1.0);
         float a = 1.0 - exp(-d * cDeck.w * float(st));
         L += T * S * a; wd += t * T * a; wa += T * a; T *= 1.0 - a;
       } else empty += 1.0;
@@ -137,7 +137,7 @@ void main() {
   float a = 1.0 - T; if (a < 0.01) { a = 0.0; L = vec3(0.0); }
   highp float dist = wa > 1e-4 ? wd / wa : 0.0;
   vec3 col = vec3(0.0);
-  if (a > 0.0) { vec3 add; vec3 thr = hzSegment(dir * dist, add); float nofog = 1.0; col = L * thr + add * a * nofog; }
+  if (a > 0.0) { vec3 add; vec3 thr = hzSegment(dir * dist, add); thr = mix(thr, vec3(dot(thr, vec3(0.3, 0.5, 0.2))), 0.7); col = L * thr + add * a; }
   // thin ice cloud, one sheet
   if (cShape.z > 0.0) {
     highp vec2 ci = shell(b, r, cShape.w);
@@ -145,12 +145,12 @@ void main() {
     if (tc > 0.0 && tc < 500000.0) {
       highp vec2 p = cCam.xz + dir.xz * tc + cWind.xy * 2.0;
       // combed by the wind but bent twice over, so no line runs straight to the horizon
-      vec2 w1 = texture2D(tFlat, p / 170000.0 + 0.13).rb - vec2(0.5, 0.6), w2 = texture2D(tFlat, p / 52000.0 + 0.71).ra - 0.5;
+      vec2 w1 = textureLod(tFlat, p / 170000.0 + 0.13, 4.5).rb - vec2(0.5, 0.6), w2 = textureLod(tFlat, p / 90000.0 + 0.71, 4.0).rg - vec2(0.5, 0.6);
       highp vec2 k = p + w1 * 42000.0 + w2 * 9000.0;
       highp vec2 q = vec2(k.x * 0.8 + k.y * 0.6, -k.x * 0.6 + k.y * 0.8);
       float veil = texture2D(tFlat, vec2(q.x / 61000.0, q.y / 37000.0)).r, hair = texture2D(tFlat, vec2(q.x / 30000.0, q.y / 11000.0) + 0.4).r;
       float patchy = smoothstep(0.50, 0.74, texture2D(tFlat, p / 210000.0 + 0.6 + w2 * 0.03).r + w1.x * 0.35);
-      float ca = smoothstep(0.42, 0.85, veil * 0.6 + hair * 0.5) * patchy * cShape.z;
+      float ca = smoothstep(0.34, 0.95, veil * 0.6 + hair * 0.5) * patchy * cShape.z;
       ca *= (1.0 - 0.75 * smoothstep(30000.0, 130000.0, tc)) * (1.0 - smoothstep(200000.0, 420000.0, tc)) * (hzAlt > cShape.w ? 0.5 : 1.0);
       if (ca > 0.003) {
         vec3 S = cHighSun * (0.16 + hg(cs, 0.72) * 0.9) + cAmbTop * 0.5;
@@ -218,9 +218,9 @@ void main() {
   gl_FragColor = c;
 }`;
 
-const TIERS: Record<Quality, { scale: number; steps: number; light: number }> = {
-  low: { scale: 0.25, steps: 26, light: 2 }, medium: { scale: 0.34, steps: 44, light: 3 },
-  high: { scale: 0.5, steps: 64, light: 4 }, ultra: { scale: 0.5, steps: 100, light: 5 },
+const TIERS: Record<Quality, { scale: number; steps: number; light: number; /** most rays per frame, whatever the window */ rays: number }> = {
+  low: { scale: 0.25, steps: 26, light: 2, rays: 60e3 }, medium: { scale: 0.3, steps: 36, light: 2, rays: 140e3 },
+  high: { scale: 0.5, steps: 64, light: 4, rays: 520e3 }, ultra: { scale: 0.5, steps: 100, light: 5, rays: 900e3 },
 };
 
 export class Clouds {
@@ -239,7 +239,7 @@ export class Clouds {
       ...haze, tVol: { value: noise.vol }, tFlat: { value: noise.flat },
       cDeck: { value: new THREE.Vector4() }, cShape: { value: new THREE.Vector4() }, cWind: { value: new THREE.Vector3() },
       cCam: { value: new THREE.Vector3() }, cSunCol: { value: new THREE.Color() }, cHighSun: { value: new THREE.Color() },
-      cAmbTop: { value: new THREE.Color() }, cAmbLow: { value: new THREE.Color() }, cFrame: { value: 0 }, cPix: { value: 0.002 },
+      cAmbTop: { value: new THREE.Color() }, cAmbLow: { value: new THREE.Color() }, cFrame: { value: 0 }, cPix: { value: 0.002 }, uJit: { value: new THREE.Vector2() },
       uCamWorld: { value: new THREE.Matrix4() }, uFarPlane: { value: 0 },
       sBox: { value: new THREE.Vector4(0, 0, 9000, 0) }, sSun: { value: new THREE.Vector3() },
     };
@@ -279,7 +279,7 @@ export class Clouds {
   /** Marches the clouds into a small buffer; the quads in `group` then show it inside the main render. */
   render(r: THREE.WebGLRenderer, cam: THREE.PerspectiveCamera, width: number, height: number, passes = 1): void {
     if (!this.active) return;
-    const s = TIERS[this.quality].scale, w = Math.max(8, Math.round(width * s)), h = Math.max(8, Math.round(height * s));
+    const tier = TIERS[this.quality], s = Math.min(tier.scale, Math.sqrt(tier.rays / (width * height))), w = Math.max(8, Math.round(width * s)), h = Math.max(8, Math.round(height * s));
     if (w !== this.w || h !== this.h) { this.w = w; this.h = h; this.now.setSize(w, h); this.hist[0].setSize(w, h); this.hist[1].setSize(w, h); this.fresh = true; }
     const u = this.uniforms, ru = this.resolve.material.uniforms;
     u.uCamWorld!.value.copy(cam.matrixWorld); u.cCam!.value.copy(cam.position);
@@ -288,6 +288,8 @@ export class Clouds {
     this.rot.copy(cam.matrixWorldInverse).setPosition(0, 0, 0);
     this.rot.premultiply(cam.projectionMatrix); // rays are camera-relative, so no big numbers reach the GPU
     for (let i = 0; i < passes; i++) {
+      // rays wander inside their pixel, so the small buffer gathers real detail and soft edges over a few frames
+      const n = this.frame % 64; u.uJit!.value.set(((n * 0.7548777) % 1 - 0.5) * 2 / w, ((n * 0.5698403) % 1 - 0.5) * 2 / h);
       u.cFrame!.value = this.frame++ % 64;
       this.march.render(r, this.now);
       const from = this.hist[this.flip]!, to = this.hist[1 - this.flip]!;

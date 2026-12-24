@@ -55,7 +55,8 @@ def back_wall():
     surfboard(-.38, z+.36, 2.15, 'coral', 'white', 9, 4); surfboard(.2, z+.32, 1.95, 'aqua', 'yellow', 9, -4)
     card('bp1', 1.08, 2.2, z, .86, .573, 'z', -1); card('note0', .78, 1.78, z, .1, .1, 'z', 5); card('note2', .94, 1.76, z, .1, .1, 'z', -4); card('paper1', 1.3, 1.7, z, .2, .28, 'z', 2)
     prop('korean_fire_extinguisher_01', T(-6.05, 0, z+.34, ry=15), keep=4000)
-    box(-3.35, 4.36, z+.10, 3.1, .5, .05, color='white', bevel=.01); card('sign', -3.35, 4.36, z+.127, 2.95, .435)
+    box(-3.35, 4.2, z+.82, 3.2, .52, .05, color='white', bevel=.01); card('sign', -3.35, 4.2, z+.847, 3.05, .45)
+    for q in (-1.3, 1.3): cyl((-3.35+q, 4.45, z+.82), (-3.35+q, roof_y(z+.82)-.05, z+.82), .008, 'darksteel', 8)
     prop('wall_clock', T(1.08, 2.82, z+.01, s=1.5), keep=2500)
 
 def surfboard(x, z, L, a, b, lean, roll):
@@ -180,7 +181,7 @@ def islands():
     for i, c in enumerate(('berry', 'yellow', 'white', 'sky')): p = M @ Vector((-.25+i*.16, 0, .42+.05*(i % 2))); paint_tin(p.x, .008, p.z, c)
     p = M @ Vector((.45, .13, .43)); cyl(p, p+Vector((.12, .03, .06)), .011, 'coral', 8)
     # rolling cart with parts
-    section('I2'); x, z = 3.55, -3.0
+    section('I2'); x, z = 4.75, -3.35
     prop('tool_cart', T(x, 0, z, ry=-14), keep=9000); C = T(x, .955, z, ry=-14)
     nose(C @ T(-.38, .05, .08), .3, .062, 'sky', band='white'); nose(C @ T(-.2, .04, -.1), .22, .05, 'coral', 'ell'); 
     tube(C @ Vector((-.05, .055, .12)), C @ Vector((.5, .055, .16)), .05, 'white', 'sky'); prop('plastic_crate_03', C @ T(.2, 0, -.13, s=.8), keep=6000)
@@ -202,7 +203,7 @@ def overhead():
     disc_chute(T(6.3, 5.25, -2.6, rx=38, rz=18), 1.5, ('berry', 'yellow', 'leaf', 'sky', 'coral', 'cream', 'violet', 'aqua'))
     section('N')
     cc = ('coral', 'yellow', 'aqua', 'berry', 'sky', 'leaf')
-    for (ax, bx) in ((-8.3, -5.1), (-5.1, -1.7), (-1.7, 1.7), (1.7, 5.1), (5.1, 8.3)):
+    for (ax, bx) in ((-8.3, -5.1), (-1.7, 1.7), (1.7, 5.1), (5.1, 8.3)):
         P = [Vector((ax+(bx-ax)*k/14, 4.62-.42*(1-(2*k/14-1)**2), ZB+.75)) for k in range(15)]
         for a, b in zip(P, P[1:]): cyl(a, b, .004, 'cream', 4, caps=False)
         for k in range(1, 14):

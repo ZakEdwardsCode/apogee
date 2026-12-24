@@ -19,6 +19,8 @@ import type { WorkshopStage } from './stage/WorkshopStage';
 
 const OUT: Phase[] = ['field', 'armed', 'flight', 'results'], TIERS: Quality[] = ['low', 'medium', 'high', 'ultra'];
 
+/** no progress for this long means the connection has gone */
+const STALL_MS = 60_000;
 export class Game {
   engine!: Engine; input!: Input; op!: CameraOperator; shop: WorkshopStage | null = null; site: SiteStage | null = null; private character: Character | null = null;
   private ctx!: FrameCtx; private raf = 0; private last = 0; private time = 0; private stage: 'shop' | 'site' | 'none' = 'none'; private frozen = false; private off: (() => void)[] = []; private busy: Promise<void> = Promise.resolve(); private slow = 0; private returnTo: Phase | null = null;
@@ -38,7 +40,18 @@ export class Game {
       on('replay', ({ flight }) => this.replay(flight)), on('exitReplay', () => { if (this.returnTo) { const r = this.returnTo; this.returnTo = null; this.go(r); } }), on('framePart', ({ part }) => this.shop?.framePart(part)), on('photo', () => this.photo()), useGame.subscribe((q) => q.launch.site, () => this.preload()));
     this.input.onKey = (c) => { if (c === 'KeyC' && get().phase === 'flight') { const m = ['chase', 'tracking', 'onboard', 'free', 'pad'] as const; set({ cameraMode: m[(m.indexOf(get().cameraMode) + 1) % m.length] }); } if (c === 'KeyP') this.photo(); };
     void db.ready?.().catch(() => { /* the game works without a shelf */ });
-    this.progress('Opening the workshop', 0.1); await this.openShop((k) => this.progress('Opening the workshop', 0.1 + k * 0.8)); this.progress('Opening the workshop', 1); this.enterShop('title'); this.start(); await nextFrame(); await nextFrame(); set({ loading: null }); useShell.setState({ cover: 'clear', booted: true });
+    this.progress('Opening the workshop', 0.1); let opening = true; await this.openShop((k) => { if (opening) this.progress('Opening the workshop', 0.1 + k * 0.8); }); opening = false; /* a failed file can leave others still reporting */ this.progress('Opening the workshop', 1); this.enterShop('title'); this.start(); await nextFrame(); await nextFrame(); set({ loading: null }); useShell.setState({ cover: 'clear', booted: true });
+  }
+  /** a loader that only speaks while its trip is still on, and that gives up when nothing has moved for a while */
+  private trip(label: string): { step: (k: number) => void; guard: <T>(job: Promise<T>, late?: (v: T) => void) => Promise<T>; done: () => void } {
+    let on = true, top = 0, moved = performance.now(); this.progress(label, 0.02);
+    return {
+      step: (k) => { if (!on) return; moved = performance.now(); if (k > top) { top = k; this.progress(label, k); } }, done: () => { on = false; },
+      guard: (job, late) => new Promise((ok, no) => {
+        let over = false; moved = performance.now(); const t = setInterval(() => { if (document.hidden) moved = performance.now(); if (performance.now() - moved < STALL_MS) return; over = true; on = false; clearInterval(t); no(new Error(`${label}: stalled`)); }, 1000);
+        job.then((v) => { clearInterval(t); if (over) late?.(v); else { moved = performance.now(); ok(v); } }, (e: unknown) => { clearInterval(t); on = false; if (!over) no(e); });
+      }),
+    };
   }
   private progress(label: string, progress: number): void { set({ loading: { label, progress: Math.min(1, progress) } }); }
   private quality(q: Quality): void { this.engine.setQuality(q); this.ctx.quality = q; if (this.frozen) this.freezeAfter = 2; }
@@ -74,9 +87,9 @@ export class Game {
   private async openSite(id: SiteId): Promise<SiteStage> {
     const { launch } = get(), name = SITES[id].name;
     if (!this.site || this.site.site !== id) {
-      this.progress(`Travelling to ${name}`, 0.02); useShell.setState({ cover: 'load' }); await wait(this.manual ? 0 : FADE_MS); this.freeze(false); this.shop?.leave(); this.site?.dispose(); this.site = null; this.stage = 'none'; this.engine.setMode('outdoor');
-      const p = (k: number): void => this.progress(`Travelling to ${name}`, k); const [{ SiteStage }, { loadWorld }, character] = await Promise.all([loadSite(), loadWorldModule(), this.getCharacter()]); p(0.12); await this.engine.environment.setSite(id, launch.timeOfDay, launch.weather); p(0.3); let vfx = await makeVfx(this.engine); p(0.36);
-      const world = await loadWorld(id, this.engine.environment, (k) => p(0.36 + k * 0.56)); freshAnalysis(); this.site = new SiteStage({ engine: this.engine, input: this.input, op: this.op, world, vfx, character, blink: (f) => void this.fade(f), arm: () => { this.setPhase('armed'); this.site!.enterArmed(); music('field'); }, liftOff: () => { this.setPhase('flight'); this.site!.enterFlight(); music('flight'); }, finished: (r, t) => void this.finish(r, t) }); p(0.95); this.fresh = true;
+      const trip = this.trip(`Travelling to ${name}`), p = trip.step; useShell.setState({ cover: 'load' }); await wait(this.manual ? 0 : FADE_MS); this.freeze(false); this.shop?.leave(); this.site?.dispose(); this.site = null; this.stage = 'none'; this.engine.setMode('outdoor');
+      const [{ SiteStage }, { loadWorld }, character] = await trip.guard(Promise.all([loadSite(), loadWorldModule(), this.getCharacter()])); p(0.12); await trip.guard(this.engine.environment.setSite(id, launch.timeOfDay, launch.weather)); p(0.3); const vfx = await trip.guard(makeVfx(this.engine), (v) => (v as { dispose?(): void }).dispose?.()); p(0.36);
+      const world = await trip.guard(loadWorld(id, this.engine.environment, (k) => p(0.36 + k * 0.56)), (w) => w.dispose()); freshAnalysis(); this.site = new SiteStage({ engine: this.engine, input: this.input, op: this.op, world, vfx, character, blink: (f) => void this.fade(f), arm: () => { this.setPhase('armed'); this.site!.enterArmed(); music('field'); }, liftOff: () => { this.setPhase('flight'); this.site!.enterFlight(); music('flight'); }, finished: (r, t) => void this.finish(r, t) }); p(0.95); trip.done(); this.fresh = true;
     } else { this.shop?.leave(); this.engine.setMode('outdoor'); await this.engine.environment.setSite(id, launch.timeOfDay, launch.weather); }
     this.freeze(false); this.shop?.leave(); this.site.group.visible = true; this.stage = 'site'; this.engine.setFocus(null); audio.ambience(id, launch.weather.windSpeed); return this.site;
   }
@@ -89,7 +102,7 @@ export class Game {
   private async settle(): Promise<void> { this.fresh = false; const n = this.manual ? 1 : 3; for (let i = 0; i < n; i++) { this.frame(1 / 60); await nextFrame(); } this.input.flush(); set({ loading: null }); useShell.setState({ cover: 'clear' }); }
   private relaunch(): void { void this.fade(async () => { const last = get().lastFlight; if (last && this.returnTo && last.design.id + last.design.updatedAt !== get().design.id + get().design.updatedAt) set({ design: structuredClone(last.design) }); this.returnTo = null; const l = last && last.launch.site === get().launch.site ? last.launch : get().launch; set({ launch: { ...get().launch, position: l.position, tilt: l.tilt, azimuth: l.azimuth, railLength: l.railLength, weather: { ...get().launch.weather }, seed: (get().launch.seed % 9973) + 1 } }); const st = await this.openSite(get().launch.site); freshAnalysis(); this.setPhase('armed', { snap: null, events: [], countdown: null }); st.rearm(); music('field'); set({ loading: null }); }); }
   private async finish(r: FlightRecord, thumb: string | undefined): Promise<void> {
-    await this.fade(async () => { const st = this.site!; set({ lastFlight: r }); this.setPhase('results', { snap: null }); st.enterResults(r, get().analysis, false); let t = thumb; if (!t) { st.update({ ...this.ctx, dt: 1 / 60 }); t = st.lateThumbnail(); } music('results'); void db.saveFlight(r, t || undefined).catch(() => toast('That flight could not be saved in this browser.', { kind: 'bad' })); });
+    await this.fade(async () => { const st = this.site!; set({ lastFlight: r }); this.setPhase('results', { snap: null }); st.enterResults(r, get().analysis, false); let t = thumb; if (!t) { st.update({ ...this.ctx, dt: 1 / 60 }); t = st.lateThumbnail(); } music('results'); if (st.afloat) toast('It came down in the sea. It floats, so nothing is lost.'); void db.saveFlight(r, t || undefined).catch(() => toast('That flight could not be saved in this browser.', { kind: 'bad' })); });
   }
   private replay(f: FlightRecord): void {
     if (this.phase === 'results' && get().lastFlight?.id === f.id) return; const back = this.phase === 'logbook' ? 'logbook' as const : null;

@@ -21,6 +21,10 @@ const FADE = /* glsl */ `
 // the room already contains the sun, sky and lamps, so only spotlights (the rocket's key light) may add to it
 const DIRECT = THREE.ShaderChunk.lights_fragment_begin.replace(/NUM_(DIR|SUN|POINT|RECT_AREA|HEMI)_LIGHTS\b/g, '0');
 
+/** 1: parts of the room right in front of the lens melt away (orbiting); 0: solid (walking about) */
+export const nearFade = { value: 1 };
+const NEAR = FADE.replace('if (uFade < 0.999)', 'float fd = uFade * mix(1.0, smoothstep(1.0, 2.3, length(vViewPosition)), uNear); if (fd < 0.999)').replace('ign >= uFade', 'ign >= fd');
+
 export function dissolve(mat: THREE.Material, section: Section): void {
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
@@ -34,7 +38,7 @@ export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshSt
   const vertex = o.light === 'vertex', floor = o.floor;
   if (o.lightMap) { mat.lightMap = o.lightMap; mat.lightMapIntensity = 1; }
   mat.onBeforeCompile = (s) => {
-    s.uniforms.uFade = o.section.fade; s.uniforms.uTime = o.time; if (floor) Object.assign(s.uniforms, floor);
+    s.uniforms.uFade = o.section.fade; s.uniforms.uNear = nearFade; s.uniforms.uTime = o.time; if (floor) Object.assign(s.uniforms, floor);
     s.vertexShader = s.vertexShader
       .replace('#include <common>', `#include <common>\n${vertex ? 'attribute vec3 aLight; varying vec3 vLight;' : ''}${floor ? 'uniform mat4 uMirrorMatrix; varying vec4 vMirror; varying vec3 vW;' : ''}`)
       .replace('#include <begin_vertex>', `#include <begin_vertex>\n${vertex ? 'vLight = aLight;' : ''}${floor ? 'vMirror = uMirrorMatrix * modelMatrix * vec4(position, 1.0); vW = (modelMatrix * vec4(position, 1.0)).xyz;' : ''}`);
@@ -43,12 +47,12 @@ export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshSt
       irradiance = bk * PI; iblIrradiance = vec3(0.0);
       float bl = dot(bk, vec3(0.3, 0.59, 0.11)); radiance *= clamp(bl * 1.9 + 0.06, 0.0, 1.0);
       ${floor ? `if (uMirrorOn > 0.0) {
-        vec2 mu = vMirror.xy / vMirror.w + geometryNormal.xz * 0.0; float rg = texture2D(roughnessMap, vRoughnessMapUv).g;
+        vec2 mu = vMirror.xy / vMirror.w; float rg = texture2D(roughnessMap, vRoughnessMapUv).g;
         float lod = 1.2 + rg * 2.6; vec2 px = 1.6 * exp2(lod) / vec2(textureSize(uMirror, 0)); vec3 m = vec3(0.0);
         m += textureLod(uMirror, mu, lod).rgb * 2.0; m += textureLod(uMirror, mu + px * vec2(.7, .9), lod).rgb + textureLod(uMirror, mu + px * vec2(-.9, .6), lod).rgb + textureLod(uMirror, mu + px * vec2(.8, -.7), lod).rgb + textureLod(uMirror, mu + px * vec2(-.6, -.95), lod).rgb;
-        radiance = min(m / 6.0, vec3(3.0)) * uMirrorOn * (1.25 - 0.7 * rg); }` : ''}`;
+        radiance = min(m / 6.0, vec3(3.0)) * uMirrorOn * (2.6 - 1.4 * rg); }` : ''}`;
     s.fragmentShader = s.fragmentShader
-      .replace('void main() {', `uniform float uFade, uTime;${vertex ? 'varying vec3 vLight;' : ''}${floor ? 'uniform sampler2D uMarks, uMirror; uniform float uMirrorOn, uBlobK; uniform vec4 uBlob; varying vec4 vMirror; varying vec3 vW;' : ''}\nvoid main() {${FADE}`)
+      .replace('void main() {', `uniform float uFade, uTime;${vertex ? 'varying vec3 vLight;' : ''}${floor ? 'uniform sampler2D uMarks, uMirror; uniform float uMirrorOn, uBlobK; uniform vec4 uBlob; varying vec4 vMirror; varying vec3 vW;' : ''}\nuniform float uNear;\nvoid main() {${floor ? FADE : NEAR}`)
       .replace('#include <lights_fragment_begin>', DIRECT)
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n{ ${baked} }`);
     if (floor) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>

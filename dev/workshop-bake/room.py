@@ -137,6 +137,7 @@ def roof():
     section('R')
     Lb = math.hypot(ZR-ZB, RIDGE-EAVE); d = Vector((0, (RIDGE-EAVE)/Lb, (ZR-ZB)/Lb)); d2 = Vector((0, d.y, -d.z))
     for O, V, N, holes in (((0, EAVE, ZB), d, Vector((0, -d.z, d.y)), [(a, b, .5, 2.2) for a, b in SKY_B]), ((0, EAVE, ZF), d2, Vector((0, -d.z, -d.y)), [(a, b, 3.2, 5.3) for a, b in SKY_B])):
+        section('R' if O[2] == ZB else 'R2')
         wall(O, (1, 0, 0), X0, X1, 0, Lb, holes, 'boards_white', N, .16, grain_v=False, vdir=V, off=(.3, .1))
         O = Vector(O)
         for a, b, s0, s1 in holes:
@@ -145,12 +146,13 @@ def roof():
         # purlins
         for s in (2.55, 4.4 if holes[0][2] < 1 else 2.85, 5.7, 7.2):
             p = O+V*s+N*.06; beam((X0, p.y, p.z), (X1, p.y, p.z), .07, .13, up=N, bevel=0)
+    section('R')
     box(0, RIDGE-.12, ZR, X1-X0, .2, .09, bevel=.006)
     # trusses in white-painted timber
     for x in (-8.32, -5.1, -1.7, 1.7, 5.1, 8.32):
         for (za, s) in ((ZB, 1), (ZF, -1)):
             a = Vector((x, EAVE-.02, za+s*.02)); b = Vector((x, RIDGE-.2, ZR)); N = Vector((0, -d.z, s*d.y))
-            beam(a+N*.2, b+N*.06, .1, .22, up=N, bevel=.012)
+            beam(a+N*.2, b+N*.06, .1, .22, up=N, bevel=.012, sec='R' if s == 1 else 'R2')
             sec = {1: 'N', -1: 'S'}[s] if abs(x) < 8 else ('W' if x < 0 else 'E')
             if s == 1 and door[0] < x < door[1]: continue   # carried by the header over the door
             box(x, EAVE/2, za+s*.11, .16, EAVE, .2, bevel=.012, sec=sec)

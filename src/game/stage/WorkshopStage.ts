@@ -47,19 +47,20 @@ export class WorkshopStage {
     if (r - l < 80 || b - t < 80) { l = 0; r = W; t = 0; b = H; } this.box.x = (l + r) / W - 1; this.box.y = 1 - (t + b) / H; this.box.w = (r - l) / W; this.box.h = (b - t) / H;
   }
   update(ctx: FrameCtx): void {
-    const dt = ctx.dt, m = this.model, calm = get().settings.reducedMotion, cam = this.engine.camera, asp = cam.aspect, fov = 34; if (this.dirty) this.build(); if (m.update(dt)) this.dirtyPose = 0.4; if (this.dirtyPose > 0) this.dirtyPose -= dt;
+    const dt = ctx.dt, m = this.model, calm = get().settings.reducedMotion, cam = this.engine.camera, asp = cam.aspect; let fov = 34; if (this.dirty) this.build(); if (m.update(dt)) this.dirtyPose = 0.4; if (this.dirtyPose > 0) this.dirtyPose -= dt;
     this.boxT -= dt; if (this.boxT <= 0) { this.boxT = 0.25; this.measure(); }
     this.input.look(this.look); const z = this.input.zoom(); this.idle = this.look.x || this.look.y || z ? 0 : this.idle + dt; this.gAz -= this.look.x * 1.5; this.gPol = clamp(this.gPol - this.look.y * 1.3, this.rig.minPolar, this.rig.maxPolar); this.userZoom = clamp(this.userZoom * Math.exp(z * 0.13), 0.35, 2.2); if (this.title && !calm) this.gAz += dt * 0.12;
     // whole rocket, or one part of it, filling the clear space
     const rig = this.rig, v = get().view, up = this.title || v.pose === 'vertical', len = v.explode && !this.title ? m.explodedLength : m.length, tv = Math.tan(THREE.MathUtils.degToRad(fov) / 2), wide = tv * asp; let D: number; m.group.updateWorldMatrix(true, false);
     const across = up ? m.maxRadius * 2.4 : Math.max(m.maxRadius * 2.4, len * Math.abs(Math.cos(this.gAz - rig.azimuth)) * 1.08), tall = up ? len * 1.12 : m.maxRadius * 3; D = Math.max(across / (2 * wide * this.box.w), tall / (2 * tv * this.box.h)) * (this.title ? 1.05 : 1.12) + (up ? 0 : len * 0.12);
     if (this.part && !this.title) { m.group.localToWorld(this.gTarget.copy(m.partAnchor(this.part))); D = clamp(D * 0.5, 0.55 + m.maxRadius * 3, D); this.gTarget.lerp(m.group.localToWorld(this.tmp.set(0, len / 2, 0)), 0.18); } else m.group.localToWorld(this.gTarget.set(0, len / 2, 0));
-    this.gDist = clamp(D * this.userZoom, Math.max(0.4, m.maxRadius * 2.2), Math.max(rig.max, rig.min)); const k = this.ready ? 5 : 1e6; this.az += wrap(this.gAz - this.az) * (1 - Math.exp(-(this.title ? 60 : 9) * dt * (this.ready ? 1 : 1e6))); this.pol = damp(this.pol, this.gPol, this.ready ? 9 : 1e6, dt || 1); this.dist = damp(this.dist, this.gDist, k, dt || 1); this.target.lerp(this.gTarget, this.ready ? 1 - Math.exp(-5 * dt) : 1); if (!this.ready) { this.az = this.gAz; this.pol = this.gPol; this.dist = this.gDist; } this.ready = true;
-    const s = this.shot, sp = Math.sin(this.pol); s.target.copy(this.target); s.pos.set(Math.sin(this.az) * sp, Math.cos(this.pol), Math.cos(this.az) * sp).multiplyScalar(this.dist).add(this.target); if (s.pos.y < 0.12) s.pos.y = 0.12; s.fov = fov; s.near = 0.05; aimOff(s, this.box.x, this.box.y, asp); this.op.apply(s, dt);
+    const far = Math.max(rig.max, rig.min); if (D * this.userZoom > far) fov = Math.min(66, THREE.MathUtils.radToDeg(2 * Math.atan(tv * D * this.userZoom / far))); this.fov = this.ready ? damp(this.fov, fov, 5, dt) : fov; /* the walls stop the camera, so the lens widens instead */
+    this.gDist = clamp(D * this.userZoom, Math.max(0.4, m.maxRadius * 2.2), far); const k = this.ready ? 5 : 1e6; this.az += wrap(this.gAz - this.az) * (1 - Math.exp(-(this.title ? 60 : 9) * dt * (this.ready ? 1 : 1e6))); this.pol = damp(this.pol, this.gPol, this.ready ? 9 : 1e6, dt || 1); this.dist = damp(this.dist, this.gDist, k, dt || 1); this.target.lerp(this.gTarget, this.ready ? 1 - Math.exp(-5 * dt) : 1); if (!this.ready) { this.az = this.gAz; this.pol = this.gPol; this.dist = this.gDist; } this.ready = true;
+    const s = this.shot, sp = Math.sin(this.pol); s.target.copy(this.target); s.pos.set(Math.sin(this.az) * sp, Math.cos(this.pol), Math.cos(this.az) * sp).multiplyScalar(this.dist).add(this.target); if (s.pos.y < 0.12) s.pos.y = 0.12; s.fov = this.fov; s.near = 0.05; aimOff(s, this.box.x, this.box.y, asp); this.op.apply(s, dt);
     this.engine.setFocus(ctx.quality === 'high' || ctx.quality === 'ultra' ? { distance: this.dist, strength: 0.25 } : null);
     this.hoverT -= dt; if (!this.title && this.pointer.on && this.pointer.moved && this.hoverT <= 0 && !this.input.dragging) { this.hoverT = 0.05; this.pointer.moved = false; const p = this.cast(this.pointer.x, this.pointer.y); if (!samePart(p, get().hovered)) set({ hovered: p }); this.engine.renderer.domElement.style.cursor = p ? 'pointer' : 'grab'; }
     this.set3.update(ctx);
   }
-  private dirtyPose = 0;
+  private dirtyPose = 0; private fov = 34;
   dispose(): void { this.leave(); this.unsubs.forEach((f) => f()); this.model.dispose(); this.set3.dispose(); }
 }

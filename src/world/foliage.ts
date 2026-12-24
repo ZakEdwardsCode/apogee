@@ -12,6 +12,8 @@ export interface CoverSpec {
   inner: number; outer: number;                 // metres; fades across the last part of each
   /** GLSL float in 0..1 (or above): chance of growing. sees: vec4 W (splat weights 0..3), vec2 p, float up (height above datum), float clump (slow noise -1..1), float rnd */
   density: string; size: [number, number]; blade: boolean; sink?: number; minQ?: Quality; tint?: boolean; sway?: number; shadow?: boolean; align?: number;
+  /** cell is dropped when this is false for the splat weights at every one of nine points in it */
+  grows?: (w0: number, w1: number, w2: number, w3: number) => boolean;
   tall?: string;   // GLSL multiplier for the height
 }
 const ORDER: Quality[] = ['low', 'medium', 'high', 'ultra'], DENS: Record<Quality, number> = { low: .3, medium: .6, high: 1, ultra: 1.5 };
@@ -60,6 +62,13 @@ export class Cover {
   readonly group = new THREE.Group(); private specs: { s: CoverSpec; pool: THREE.Mesh[]; geo: THREE.InstancedBufferGeometry[]; ring: THREE.Vector2; q: Quality | '' }[] = [];
   private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private box = new THREE.Box3(); private camUp = { value: 2 };
   constructor(private sh: Shared, private maps: { macro: THREE.Texture; splat: THREE.Texture }, private clump: number) { this.group.name = 'cover'; }
+  private memo = new Map<string, boolean>();
+  private alive(s: CoverSpec, k: number, x: number, z: number): boolean {
+    if (!s.grows) return true; const key = k + '|' + x + '|' + z, m = this.memo.get(key); if (m !== undefined) return m; if (this.memo.size > 6000) this.memo.clear();
+    const D = this.maps.splat.image as { data: Uint8Array; width: number }, n = D.width, H = this.sh.hf.meta.half; let r = false;
+    for (let i = -1; i <= 1 && !r; i++) for (let j = -1; j <= 1 && !r; j++) { const px = x + i * s.cell / 2, pz = z + j * s.cell / 2, e = Math.max(Math.abs(px), Math.abs(pz)); let l = 0; while (l < 4 && e > H[l]! * .97) l++; const u = Math.min(n - 1, Math.max(0, Math.floor((px / (2 * H[l]!) + .5) * n))), v = Math.min(n - 1, Math.max(0, Math.floor((pz / (2 * H[l]!) + .5) * n))), o = (l * n * n + v * n + u) * 4, a = D.data[o]! / 255, b = D.data[o + 1]! / 255, c = D.data[o + 2]! / 255; r = s.grows(Math.max(0, 1 - a - b - c), a, b, c); }
+    this.memo.set(key, r); return r;
+  }
   add(s: CoverSpec): void {
     const ring = new THREE.Vector2(s.inner, s.outer), m = s.material, u = { ...this.sh.u, tSplat: { value: this.maps.splat }, tMacro: { value: this.maps.macro }, uRing: { value: ring }, uCamUp: this.camUp, uClump: { value: this.clump } };
     const f = [s.density, s.tall, s.size, s.sink, s.sway, s.blade, s.align, s.tint].join('~');
@@ -91,7 +100,7 @@ export class Cover {
       if (on) { this.setup(e, q); const c = e.s.cell, R = e.ring.y, n = Math.ceil(R / c) + 1, ix = Math.round(cam.position.x / c), iz = Math.round(cam.position.z / c);
         for (let j = -n; j <= n; j++) for (let i = -n; i <= n; i++) {
           const x = (ix + i) * c, z = (iz + j) * c, dx = Math.max(0, Math.abs(x - cam.position.x) - c / 2), dz = Math.max(0, Math.abs(z - cam.position.z) - c / 2), fx = Math.abs(x - cam.position.x) + c / 2, fz = Math.abs(z - cam.position.z) + c / 2;
-          if (dx * dx + dz * dz > R * R || (e.ring.x > 0 && fx * fx + fz * fz < e.ring.x * e.ring.x * .55)) continue; const h = this.sh.hf.base(x, z), m = c * .35 + 1; this.box.min.set(x - c / 2 - 1, h - m, z - c / 2 - 1); this.box.max.set(x + c / 2 + 1, h + m, z + c / 2 + 1); if (!this.fr.intersectsBox(this.box)) continue;
+          if (dx * dx + dz * dz > R * R || (e.ring.x > 0 && fx * fx + fz * fz < e.ring.x * e.ring.x * .55)) continue; if (!this.alive(e.s, this.specs.indexOf(e), x, z)) continue; const h = this.sh.hf.base(x, z), m = c * .35 + 1; this.box.min.set(x - c / 2 - 1, h - m, z - c / 2 - 1); this.box.max.set(x + c / 2 + 1, h + m, z + c / 2 + 1); if (!this.fr.intersectsBox(this.box)) continue;
           let o = e.pool[used]; if (!o) { o = new THREE.Mesh(e.geo[0]!, e.s.material); o.frustumCulled = false; o.receiveShadow = true; o.castShadow = false; o.matrixAutoUpdate = false; e.pool.push(o); this.group.add(o); }
           const hsh = ((ix + i) * 73856093) ^ ((iz + j) * 19349663); o.geometry = e.geo[Math.abs(hsh) % 3]!; const a = ((hsh >>> 5) & 3) * Math.PI / 2; o.matrix.makeRotationY(a).setPosition(x, 0, z); o.matrixWorld.copy(o.matrix); o.matrixWorldNeedsUpdate = false; o.visible = true; used++;
         } }

@@ -33,7 +33,7 @@ export class Environment implements IEnvironment {
   private hour = 12; private weather: Weather = { windSpeed: 4, windFrom: 0, gust: 0.3, temperature: 0 }; private frame = 0; private lastTime = -1;
   private pmrem: THREE.PMREMGenerator; private envRT: THREE.WebGLRenderTarget | null = null; private envKey = new THREE.Vector4(9, 9, 9, 9); private envScene = new THREE.Scene(); private envMat: THREE.ShaderMaterial;
   private loader = new THREE.TextureLoader(); private maps: THREE.Texture[] = []; private earth: THREE.Texture | null = null; private token = 0;
-  private shX = 1e9; private shY = 1e9; private windTime = 0; altitude = 2;
+  private placed = false; private shX = 1e9; private shY = 1e9; private windTime = 0; altitude = 2;
 
   constructor(private renderer: THREE.WebGLRenderer) {
     patchShadowChunk();
@@ -60,7 +60,7 @@ export class Environment implements IEnvironment {
 
   setQuality(q: Quality): void {
     this.quality = q; this.clouds.setQuality(q); this.sea.setQuality(q);
-    this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 4096 }[q], q === 'low' || q === 'medium' ? 2 : 3, q === 'low' || q === 'medium');
+    this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 3072 }[q], q === 'low' || q === 'medium' ? 2 : 3, q === 'low' || q === 'medium');
   }
 
   async setSite(site: SiteId, hour: number, weather: Weather): Promise<void> {
@@ -81,11 +81,14 @@ export class Environment implements IEnvironment {
   }
 
   private applyLook(site: SiteId): void {
-    this.site = site; const L = this.look = LOOKS[site];
+    // the same place at another hour or in other weather keeps its sea level and sea bed
+    const same = this.placed && site === this.site, level = this.look.seaLevel;
+    this.placed = true; this.site = site; const L = this.look = same ? { ...LOOKS[site], seaLevel: level } : LOOKS[site];
+    this.snow.value = site === 'alpine' ? 1 : 0;
     this.atmo.setLook(this.renderer, L);
     this.clouds.setLook(L.clouds, this.weather.gust);
     this.sky.material.uniforms.sCloudy!.value = L.clouds ? 1 : 0;
-    this.sea.mesh.visible = L.ocean; this.sea.setWind(this.weather.windSpeed); this.sea.clearHeightmap(); this.sea.material.uniforms.oLevel!.value = L.seaLevel;
+    this.sea.mesh.visible = L.ocean; this.sea.setWind(this.weather.windSpeed); if (!same) this.sea.clearHeightmap(); this.sea.material.uniforms.oLevel!.value = L.seaLevel;
     const p = this.sky.planetUniforms;
     p.pGain!.value.set(...L.map.gain); p.pDeep!.value.set(...L.map.deep); p.pMean!.value.set(...L.ground); p.pInfo!.value.set(MAP_NEAR, mapFar(site), L.map.saturation, 0);
     this.sky.material.uniforms.sBodyR!.value = site === 'moon' ? 0.062 : 0;
@@ -111,14 +114,22 @@ export class Environment implements IEnvironment {
     const u = this.sky.material.uniforms;
     patchHaze(material, this.atmo.uniforms, {
       key: `planet${start}_${end}`,
-      uniforms: { ...this.sky.planetUniforms, sSunE: { value: this.groundSun }, sAmb: u.sAmb! },
-      pars: PLANET_GLSL + 'uniform vec3 sSunE, sAmb;',
+      uniforms: { ...this.sky.planetUniforms, pSnow: this.snow, sSunE: { value: this.groundSun }, sAmb: u.sAmb! },
+      pars: PLANET_GLSL + 'uniform vec3 sSunE, sAmb; uniform float pSnow;',
       colour: /* glsl */ `
-    highp vec3 pW = cameraPosition + hzRel; float pK = smoothstep(${start.toFixed(1)}, ${end.toFixed(1)}, length(pW.xz)) * smoothstep(1200.0, 7000.0, hzAlt);
+    highp vec3 pW = cameraPosition + hzRel;
+    if (pSnow > 0.0) { // wind-bared rock and blue hollows, so distant snowfields never read as cloud
+      vec3 sc = gl_FragColor.rgb; float hiC = max(sc.r, max(sc.g, sc.b)), loC = min(sc.r, min(sc.g, sc.b));
+      float sn = smoothstep(0.62, 0.8, loC / max(hiC, 1e-3)) * smoothstep(0.12, 0.45, hiC) * smoothstep(5000.0, 13000.0, length(hzRel)) * pSnow;
+      if (sn > 0.0) { vec2 sw = texture2D(pFlat, pW.xz / 17000.0).ra - 0.5; float rg = texture2D(pFlat, pW.xz / 14500.0 + sw * 0.12).b, fb = texture2D(pFlat, pW.xz / 5300.0 + 0.2).r;
+        gl_FragColor.rgb = mix(sc, sc * mix(vec3(0.30, 0.31, 0.35), vec3(0.62, 0.76, 1.0), smoothstep(0.35, 0.6, fb) * 0.5), sn * 0.92 * smoothstep(0.68, 0.95, rg * 0.75 + fb * 0.5)) * mix(vec3(1.0), vec3(0.84, 0.95, 1.12), sn * 0.6); }
+    }
+    float pK = smoothstep(${start.toFixed(1)}, ${end.toFixed(1)}, length(pW.xz)) * smoothstep(1200.0, 7000.0, hzAlt);
     if (pK > 0.0) { vec4 pA = planetAlbedo(pW.xz, length(hzRel));
       gl_FragColor.rgb = mix(gl_FragColor.rgb, pA.rgb / 3.14159 * (sSunE * max(hzSun.y, 0.0) * hzCloudShadow(pW) + sAmb), pK); }`,
     });
   }
+  private snow: THREE.IUniform = { value: 0 };
   private groundSun = new THREE.Color();
 
   /** Sea-bed shape for shoreline foam, depth colour and wave damping. `src` returns world y. */
@@ -183,16 +194,16 @@ export class Environment implements IEnvironment {
     const cl = L.clouds, cu = this.clouds.uniforms, sh = u.hzShadow!.value as THREE.Vector4, s2 = u.hzShadow2!.value as THREE.Vector4;
     if (cl) {
       const at = this.atmo.sunThrough((cl.base + cl.top) / 2 + 200, this.sunDirection.y, this.col);
-      cu.cSunCol!.value.setRGB(at.r * E.r, at.g * E.g, at.b * E.b);
+      cu.cSunCol!.value.setRGB(at.r * E.r * 0.97, at.g * E.g * 1.02, at.b * E.b * 1.04); // ice-white, not cream
       const hi = this.atmo.sunThrough(cl.cirrusAlt, this.sunDirection.y, this.col); cu.cHighSun!.value.setRGB(hi.r * E.r, hi.g * E.g, hi.b * E.b);
       cu.cAmbTop!.value.copy(this.amb).multiplyScalar(0.34);
       cu.cAmbLow!.value.copy(this.amb).multiplyScalar(0.17).add(this.col.setRGB(L.ground[0], L.ground[1], L.ground[2]).multiply(this.groundSun).multiplyScalar(0.1 * Math.max(this.sunDirection.y, 0)));
-      (cu.cAmbLow!.value as THREE.Color).multiply(this.col.setRGB(0.72, 0.88, 1.12));
+      (cu.cAmbLow!.value as THREE.Color).multiply(this.col.setRGB(0.9, 1.02, 1.0));
       const box = cu.sBox!.value as THREE.Vector4; const q = box.z / 128;
       box.x = Math.round(cam.position.x / q) * q; box.y = Math.round(cam.position.z / q) * q;
       sh.set(box.x, box.y, box.z, this.sunDirection.y > 0.02 ? (cl.sheet ? 0 : 0.85) * S(this.sunDirection.y, 0.02, 0.2) * (1 - S(alt, 9000, 40000)) : 0);
       const inside = S(alt, cl.base - 40, cl.base + 200) * (1 - S(alt, cl.top - 500, cl.top)) * (cl.sheet ? S(Math.hypot(px, pz), 5000, 9000) : 1);
-      s2.set(cl.base, cl.top, 0.82, inside * 0.0005);
+      s2.set(cl.base, cl.top, 0.82, cl.sheet ? inside * 0.0005 : 0); // between cumulus the air is clear
       u.hzFogCol!.value.set(cu.cSunCol!.value.r * 0.14 + this.amb.r * 0.2, cu.cSunCol!.value.g * 0.14 + this.amb.g * 0.2, cu.cSunCol!.value.b * 0.14 + this.amb.b * 0.2);
       cu.sSun!.value.copy(this.sunDirection);
       if (sh.w > 0 && (cloudPasses > 1 || this.frame % 4 === 0 || box.x !== this.shX || box.y !== this.shY)) { this.shX = box.x; this.shY = box.y; this.atmo.drawShadow(r, this.clouds.shadow); }
@@ -205,7 +216,7 @@ export class Environment implements IEnvironment {
       if (this.frame - k.w > 4 || !this.envMap || cloudPasses > 1) { k.set(this.sunDirection.x, this.sunDirection.y, ha, this.frame); this.shoot(alt); }
     }
     // The Moon has no sky to compress the range; Mars is dim; dusk opens the iris a little but stays dusk.
-    this.autoEv = L.ev + (L.air ? L.duskEv * (1 - S(mu, -0.12, 0.3)) + (L.nightEv) * dark : 0) - (L.air ? 0.3 * S(alt, 8000, 60000) : 0);
+    this.autoEv = L.ev + (L.air ? L.duskEv * (1 - S(mu, -0.12, 0.3)) + (L.nightEv) * dark : 0) - (L.air ? 0.3 * S(alt, 8000, 60000) : 0) - (cl?.sheet ? 0.4 * S(alt, 1500, 8000) * (1 - S(alt, 40000, 90000)) : 0); // snow and cloud together would clip
     this.frame++;
   }
 

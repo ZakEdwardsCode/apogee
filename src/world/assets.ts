@@ -25,7 +25,7 @@ export function leafMaterial(m: THREE.MeshStandardMaterial, sh: Shared, o: LeafO
   return propMaterial(m, sh, { sway: o.sway ?? .05 });
 }
 /** the scans are darker than the painted, sunlit things they stand for */
-const GAIN: Record<string, number> = { weathered_planks: 3, rough_wood: 2.1, wood_planks: 1.7, concrete_floor_worn_001: 4, concrete_pavement: 1.5, tree_bark_03: 1.4, corrugated_iron_02: 2.6 };
+const GAIN: Record<string, number> = { weathered_planks: 3, rough_wood: 2.1, wood_planks: 1.7, concrete_floor_worn_001: 5.2, concrete_pavement: 1.5, tree_bark_03: 1.4, corrugated_iron_02: 2.6 };
 export class Bag {
   private things: { dispose(): void }[] = []; private gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); private tl = new THREE.TextureLoader(); private mats = new Map<string, THREE.MeshStandardMaterial>();
   constructor(readonly sh: Shared) {}

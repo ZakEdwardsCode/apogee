@@ -11,15 +11,17 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { FrameCtx, IWorkshop, Quality } from '../core/contracts';
 import { Cradle } from './cradle';
-import { bake, cloth, plate, type FloorUniforms, type Section } from './materials';
+import { bake, cloth, nearFade, plate, type FloorUniforms, type Section } from './materials';
 import { FloorMirror } from './mirror';
 
 const BASE = `${import.meta.env.BASE_URL}assets/workshop/`;
 /** the way sunlight travels; matches the bake */
 const SUN = new THREE.Vector3(.75, -1.05, .45).normalize();
 const PLATE_RANGE = 3;
+/** lying down, the painted name is turned towards the camera */
+const ROLL = 1.3;
 const TILE: Record<string, { map: string; nor: string; rough: string; r: number; n: number }> = {
-  floor: { map: 'floor', nor: 'painted_concrete_02_nor', rough: 'painted_concrete_02_rough', r: .62, n: .35 },
+  floor: { map: 'floor', nor: 'painted_concrete_02_nor', rough: 'painted_concrete_02_rough', r: .5, n: .3 },
   boards_white: { map: 'boards_white', nor: 'white_planks_clean_nor', rough: 'white_planks_clean_rough', r: 1, n: .8 },
   boards_teal: { map: 'boards_teal', nor: 'white_planks_clean_nor', rough: 'white_planks_clean_rough', r: .9, n: .8 },
   pine: { map: 'pine', nor: 'hinoki_planks_nor', rough: 'hinoki_planks_rough', r: 1, n: .8 },
@@ -43,7 +45,7 @@ export class Workshop implements IWorkshop {
   private readonly time = { value: 0 }; private readonly sections = new Map<string, Section>(); private readonly boxes = new Map<string, THREE.Box3>();
   private cradle: Cradle | null = null; private mirror: FloorMirror | null = null; private readonly key: THREE.SpotLight; private readonly rim: THREE.DirectionalLight; private readonly extras: THREE.Object3D[] = [];
   private readonly floorU: FloorUniforms = { uMarks: { value: null }, uMirror: { value: null }, uMirrorMatrix: { value: new THREE.Matrix4() }, uMirrorOn: { value: 0 }, uBlob: { value: new THREE.Vector4(0, 0, .5, .3) }, uBlobK: { value: 0 } };
-  private L = 1.64; private r = .05; private R = .16; private k = 0; private dirty = true; private lastFit = -1; private spin = 0; private fov = 40; private aspect = 16 / 9; private quality: Quality | null = null; private disposed = false; private seen = false;
+  private L = 1.64; private r = .05; private R = .16; private k = 0; private dirty = true; private lastFit = -1; private spin = 1.02; private fov = 40; private aspect = 16 / 9; private quality: Quality | null = null; private disposed = false; private seen = false;
   private readonly textures: THREE.Texture[] = []; private readonly rigOut: CameraRig = { target: new THREE.Vector3(), min: 1, max: 5, azimuth: -.3, polar: 1.4, distance: 3, minPolar: .35, maxPolar: 1.54 };
   private readonly qa = new THREE.Quaternion(); private readonly qb = new THREE.Quaternion(); private readonly qs = new THREE.Quaternion(); private readonly pa = new THREE.Vector3(); private readonly pb = new THREE.Vector3(); private readonly up = new THREE.Vector3(0, 1, 0); private readonly t0 = new THREE.Vector3(); private readonly ray = new THREE.Vector3();
 
@@ -162,7 +164,7 @@ export class Workshop implements IWorkshop {
   /** k: 0 lying .. 1 standing */
   private place(k: number): void {
     const c = this.cradle, axis = c?.axis ?? 1.1, base = c?.base ?? .5, L = this.L;
-    this.qa.setFromAxisAngle(this.t0.set(0, 0, 1), -Math.PI / 2); this.qb.setFromAxisAngle(this.up, this.spin);
+    this.qa.setFromAxisAngle(this.t0.set(0, 0, 1), -Math.PI / 2).multiply(this.qs.setFromAxisAngle(this.up, ROLL)); this.qb.setFromAxisAngle(this.up, this.spin);
     if (k <= 0) { this.mount.quaternion.copy(this.qa); this.mount.position.set(-L / 2, axis, 0); }
     else if (k >= 1) { this.mount.quaternion.copy(this.qb); this.mount.position.set(0, base, 0); }
     else {
@@ -182,11 +184,14 @@ export class Workshop implements IWorkshop {
   cameraRig(fov = this.fov, aspect = this.aspect): CameraRig {
     const o = this.rigOut, L = this.L, c = this.cradle, vert = this.pose === 'vertical', t = Math.tan(fov * Math.PI / 360);
     // leave the outer thirds of the picture to the interface
-    const fitW = L / (2 * t * aspect * .47), fitH = (L + .35) / (2 * t * .66);
+    const fitW = L / (2 * t * aspect * .47), fitH = (L + .1 + .2 * Math.min(1, L)) / (2 * t * .66);
     o.target.set(0, vert ? (c?.base ?? .5) + L * .5 : (c?.axis ?? 1.1), 0);
     o.distance = THREE.MathUtils.clamp(vert ? fitH : fitW, .75, 10.5); o.min = Math.max(.28, this.R * 1.3 + .16, L * .22); o.max = Math.max(4.2, Math.min(11.5, o.distance * 1.7));
     o.azimuth = vert ? -.42 : -.36; o.polar = vert ? 1.45 : 1.37; o.minPolar = .3; o.maxPolar = Math.min(1.56, Math.acos(THREE.MathUtils.clamp((.12 - o.target.y) / o.max, -1, 1))); return o;
   }
+
+  /** orbiting melts whatever is right in front of the lens; turn it off if the player ever walks about in here */
+  setNearFade(on: boolean): void { nearFade.value = on ? 1 : 0; }
 
   setQuality(q: Quality): void {
     if (q === this.quality) return; this.quality = q;
@@ -214,7 +219,7 @@ export class Workshop implements IWorkshop {
   private hideWalls(c: THREE.Vector3, dt: number): void {
     const set = (id: string, on: boolean): void => { const s = this.sections.get(id); if (s) s.target = on ? 1 : 0; };
     const roof = c.z < .5 ? 4.6 + 3.6 * (c.z + 6.5) / 7 : 4.6 + 3.6 * (7.5 - c.z) / 7;
-    set('N', c.z > -5.2); set('S', c.z < 6.5); set('W', c.x > -7); set('E', c.x < 7); set('R', c.y < Math.min(6.2, Math.max(4.5, roof - .35)));
+    set('N', c.z > -5.2); set('S', c.z < 6.5); set('W', c.x > -7); set('E', c.x < 7); set('R2', c.z < 4.6 && c.y < Math.min(6.2, Math.max(4.5, roof - .35))); set('R', c.y < Math.min(6.2, Math.max(4.5, roof - .35)));
     const tgt = this.rigOut.target.set(0, this.pose === 'vertical' ? this.mount.position.y + this.L / 2 : this.mount.position.y, 0), half = this.L * .55;
     for (const [id, b] of this.boxes) {
       let hit = b.distanceToPoint(c) < .45;

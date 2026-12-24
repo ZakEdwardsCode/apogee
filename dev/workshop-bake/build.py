@@ -49,7 +49,9 @@ def tag_materials(o):
         if k not in _sm: c = m.copy(); c.name = '|'.join(k); _sm[k] = c
         o.data.materials[i] = _sm[k]
 def hard_split(o, deg=42):
-    bm = bmesh.new(); bm.from_mesh(o.data); bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) == 2 and (not e.smooth or e.calc_face_angle(0) > math.radians(deg))]); bm.to_mesh(o.data); bm.free()
+    seam = o['mode'] == 'cloth'
+    bm = bmesh.new(); bm.from_mesh(o.data); uv = bm.loops.layers.uv.active; colour = lambda f: tuple(round(c, 4) for c in f.loops[0][uv].uv)
+    bmesh.ops.split_edges(bm, edges=[e for e in bm.edges if len(e.link_faces) == 2 and (not e.smooth or e.calc_face_angle(0) > math.radians(deg) or seam and colour(e.link_faces[0]) != colour(e.link_faces[1]))]); bm.to_mesh(o.data); bm.free()
 if mode == 'bake':
     q = float(args[1]) if len(args) > 1 else 1.0
     X.build_exterior(); X.world(); portals(); s = bpy.context.scene; cycles(64, 100, 100, False); s.cycles.sample_clamp_indirect = 4
@@ -74,17 +76,17 @@ if mode == 'bake':
         s.cycles.samples = max(4, int(spp*q)); select([o]); t = time.time(); bpy.ops.object.bake(**k); print('baked', o.name, spp, round(time.time()-t), 's', flush=True)
     irr = dict(type='DIFFUSE', pass_filter={'DIRECT', 'INDIRECT'})
     N = 2048
-    for o, name, w, h, spp in ((fl, 'floor', 1536, 1264, 110), (lm, 'lm', N, N, 72)):
+    for o, name, w, h, spp in ((fl, 'floor', 1536, 1264, 50), (lm, 'lm', N, N, 56)):
         im = bpy.data.images.new(name, w, h, float_buffer=True, alpha=False); im.colorspace_settings.name = 'Linear Rec.709'; o.data.uv_layers.active = o.data.uv_layers['LM']
         # textures must keep using the first set
         for l in o.data.uv_layers: l.active_render = l.name == 'UVMap'
         target(o, im); bake(o, spp, uv_layer='LM', margin=5, margin_type='EXTEND', target='IMAGE_TEXTURES', **irr)
         if GEO: np.save(OUT+name+'.npy', np.full((h, w, 3), .5, np.float32))
         else: save_exr(im, name)
-    for o, spp, k in ((vc, 72, irr), (cl, 110, dict(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION'}))):
+    for o, spp, k in ((vc, 150, irr), (cl, 150, dict(type='COMBINED', pass_filter={'DIRECT', 'INDIRECT', 'DIFFUSE', 'TRANSMISSION'}))):
         a = o.data.color_attributes.new('Col', 'FLOAT_COLOR', 'POINT'); o.data.color_attributes.active_color = a; bake(o, spp, target='VERTEX_COLORS', **k)
     bpy.ops.wm.save_as_mainfile(filepath=OUT+'baked.blend', compress=False); print('saved', round(time.time()-t0), flush=True)
-    if GEO: sys.exit(0)
+    if GEO or 'noplates' in args: sys.exit(0)
     # what the rocket sees
     c = bpy.data.cameras.new('p'); c.type = 'PANO'; c.panorama_type = 'EQUIRECTANGULAR'; c.clip_end = 20000; co = bpy.data.objects.new('p', c); s.collection.objects.link(co); co.location = G2B @ Vector((0, 1.3, 0)); co.rotation_euler = (math.pi/2, 0, 0); s.camera = co
     s.render.image_settings.file_format = 'OPEN_EXR'; s.render.image_settings.color_depth = '16'; cycles(int(140*q), 1024, 512); s.render.filepath = OUT+'env.exr'; bpy.ops.render.render(write_still=True); print('env', round(time.time()-t0), flush=True)

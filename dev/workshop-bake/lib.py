@@ -130,6 +130,7 @@ def lathe(profile, color='white', segs=24, M=None, mode='vc', material='pal', sh
             if len(vs) < 3: continue
             f = bm.faces.new(vs); f.smooth = True
             for l in f.loops: l[uv].uv = c
+    if sum(p[0]*q[1]-q[0]*p[1] for p, q in zip(profile, profile[1:]+profile[:1])) < 0: bmesh.ops.reverse_faces(bm, faces=bm.faces)   # drawn top to bottom: turn it right side out
     bm.normal_update()
     for e in bm.edges:
         if len(e.link_faces) == 2 and e.calc_face_angle(0) > math.radians(sharp): e.smooth = False

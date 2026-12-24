@@ -54,7 +54,7 @@ export class Engine implements IEngine {
   }
 
   setQuality(q: Quality): void {
-    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0;
+    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -183,7 +183,7 @@ export class Engine implements IEngine {
     cam.position.copy(this.keepPos); cam.quaternion.copy(this.keepQuat); cam.updateMatrixWorld(true);
   }
 
-  private seen = 0; private settled = 0;
+  private seen = 0; private settled = 0; private prevDt = 0; private hold = 0; private msFull = 16;
   /**
    * Drop or raise the internal resolution to hold ~60 fps. For the first 8 s after a start or tier change it reacts within
    * about a third of a second and jumps straight to the size the frame time calls for; after that it moves gently.
@@ -192,12 +192,18 @@ export class Engine implements IEngine {
     if (!this.dynamicResolution || dt <= 0 || dt > 1) return;
     if (++this.seen < 4) return; // shader compilation, not frame rate
     const eager = this.settled < 8; this.settled += dt; this.sinceScale += dt;
-    // one hitch may count for no more than twice the running average; a truly slow machine still gets there fast
-    this.ms += (Math.min(dt * 1000, this.ms * 2 + 4) - this.ms) * (eager ? 0.3 : 0.05);
+    // the faster of the last two frames: a lone hitch is ignored, a truly slow machine is not
+    const now = Math.min(dt, this.prevDt) * 1000; this.prevDt = dt;
+    this.ms += (Math.min(now, this.ms * 2 + 4) - this.ms) * (eager ? 0.3 : 0.05);
+    if (this.hold > 0) { this.hold -= dt; return; }
     if (this.sinceScale < (eager ? 0.3 : 1.5)) return;
     const floor = TIERS[this.quality].floor;
     let s = this.scale;
-    if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (eager ? THREE.MathUtils.clamp(Math.sqrt(16 / this.ms), 0.6, 0.92) : this.ms > 28 ? 0.8 : 0.9));
+    if (s === 1) this.msFull = now;
+    if (this.ms > 19.5 && s <= floor && this.sinceScale > 1 && this.ms > this.msFull * 0.93) {
+      // fewer pixels did not help, so the processor or a 30 Hz screen is the limit: give the sharpness back
+      s = Math.max(floor, 0.85); this.hold = 20;
+    } else if (this.ms > 19.5 && s > floor) s = Math.max(floor, s * (eager ? THREE.MathUtils.clamp(Math.sqrt(16 / this.ms), 0.6, 0.92) : this.ms > 28 ? 0.8 : 0.9));
     else if (this.ms < 17.2 && s < 1 && this.sinceScale > 6) s = Math.min(1, s * 1.08);
     if (s !== this.scale) { this.scale = s; this.sinceScale = 0; this.ms = Math.min(this.ms, 19); this.applySize(); }
   }

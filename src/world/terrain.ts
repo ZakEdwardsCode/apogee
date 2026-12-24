@@ -19,7 +19,7 @@ export class Terrain {
   readonly mesh: THREE.Mesh; readonly material: THREE.MeshStandardMaterial;
   private geo: THREE.InstancedBufferGeometry; private inst: THREE.InstancedBufferAttribute; private cells = 0; private range = 0;
   private frustum = new THREE.Frustum(); private pm = new THREE.Matrix4(); private box = new THREE.Box3(); private bounds = new Map<number, [number, number]>(); private count = 0;
-  private cx = 0; private cy = 0; private cz = 0; private maxLevel = 14; private textures: THREE.Texture[] = []; private last = '';
+  private cx = 0; private cy = 0; private cz = 0; private maxLevel = 14; private textures: THREE.Texture[] = []; private last = new THREE.Matrix4(); private lastCells = 0;
   private uRange = { value: 200 }; private uAlt = { value: 2 };
   drawn = 0; maps!: { macro: THREE.Texture; splat: THREE.Texture };
   private constructor(private sh: Shared, private look: GroundLook) {
@@ -79,7 +79,7 @@ export class Terrain {
     if (this.count >= 1600 || d2 > REACH * REACH) return; const a = this.inst.array as Float32Array, i = this.count++ * 3; a[i] = x; a[i + 1] = z; a[i + 2] = s / this.cells;
   }
   update(ctx: FrameCtx): void {
-    this.grid(ctx.quality); const c = ctx.camera; c.updateMatrixWorld(); this.pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); const key = this.pm.elements.map(v => v.toFixed(5)).join() + ctx.quality; if (key === this.last) return; this.last = key;
+    this.grid(ctx.quality); const c = ctx.camera; c.updateMatrixWorld(); this.pm.multiplyMatrices(c.projectionMatrix, c.matrixWorldInverse); if (this.last.equals(this.pm) && this.lastCells === this.cells) return; this.last.copy(this.pm); this.lastCells = this.cells;
     this.frustum.setFromProjectionMatrix(this.pm); this.cx = c.position.x; this.cy = c.position.y; this.cz = c.position.z; this.count = 0; this.uAlt.value = Math.max(0, this.cy - this.sh.hf.base(this.cx, this.cz));
     const s = this.cells * S0 * 2 ** this.maxLevel; for (const x of [-s, 0]) for (const z of [-s, 0]) this.walk(x, z, this.maxLevel);
     this.geo.instanceCount = this.drawn = this.count; this.inst.clearUpdateRanges(); this.inst.addUpdateRange(0, this.count * 3); this.inst.needsUpdate = true;
@@ -109,7 +109,7 @@ vec4 lv(highp sampler2DArray t, highp vec2 p, int l, float w) { vec4 a = lv1(t, 
 Ground ground(highp vec3 P) {
   Ground g; highp vec2 p = P.xz; gPx = dFdx(p); gPy = dFdy(p); int l = wLevel(p); float w = l < 4 ? wEdge(l, p) : 1.0; float dist = length(vViewPosition);
   vec2 nn = lv(wN, p, l, w).xy; vec3 macro = lv(tMacro, p, l, w).rgb; vec3 sp = lv(tSplat, p, l, w).rgb; vec4 sh = lv(wS, p, l, w);
-  vec4 det = texture(wD, p / 64.0), det2 = texture(wD, p.yx / 487.0 + 0.21); float near = smoothstep(260.0, 60.0, dist) * vPad;
+  vec4 det = texture(wD, p / 64.0), det2 = mix(texture(wD, p.yx / 487.0 + 0.21, 4.5), texture(wD, p / 1733.0 + 0.6, 4.5), 0.4); float near = smoothstep(260.0, 60.0, dist) * vPad;
   vec3 N = vec3(nn.x, 0.0, nn.y); N.y = sqrt(max(1.0 - dot(N, N), 0.02)); vec3 N0 = N; N = normalize(N - vec3(det.y, 0.0, det.z) * near);
   float k = clamp(0.5 + det2.x * 9.0 + det.x * 1.2, 0.0, 1.0);
   highp vec3 gX = dFdx(P), gY = dFdy(P); vec4 W = vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp); float lod = max(0.0, log2(max(dist, 1.0) / 22.0) * 0.5);

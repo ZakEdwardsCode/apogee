@@ -32,7 +32,7 @@ window.__ws = ws;
 window.__shot = (o) => {
   if (o.size || o.pose) setup((o.size as string) ?? 'default', (o.pose as 'vertical') ?? 'horizontal');
   if (o.cam) { const c = o.cam as number[], g = o.tgt as number[]; engine.camera.position.fromArray(c); engine.camera.lookAt(g[0]!, g[1]!, g[2]!); } else { if (o.az !== undefined) sph.theta = o.az as number; if (o.pol !== undefined) sph.phi = o.pol as number; if (o.dist !== undefined) sph.radius = o.dist as number; aim(); }
-  engine.camera.fov = (o.fov as number) ?? 40; engine.setFocus(o.focus === false ? null : { distance: engine.camera.position.distanceTo(tgt), strength: .35 }); engine.setExposure((o.ev as number) ?? 0); document.body.classList.toggle('ui', !!o.ui);
+  engine.camera.fov = (o.fov as number) ?? 40; engine.setFocus(o.focus === false ? null : { distance: engine.camera.position.distanceTo(tgt), strength: (o.dof as number) ?? .18 }); engine.setExposure((o.ev as number) ?? 0); document.body.classList.toggle('ui', !!o.ui);
   ws.update({ dt: 0, time: t, camera: engine.camera, quality }); return engine.capture((o.w as number) ?? 960, (o.h as number) ?? 540);
 };
 window.__run = (n, dt) => { for (let i = 0; i < n; i++) ws.update({ dt, time: t += dt, camera: engine.camera, quality }); };

@@ -4,6 +4,7 @@ import type { FlightEventType, SimSnapshot } from '@/core/types';
 import type { CameraMode } from '@/core/store';
 import type { Input } from '../input';
 import { Shot } from '../camera/Shot';
+import { aimOff } from '../camera/offset';
 
 const { clamp, damp, smoothstep, lerp } = THREE.MathUtils; const V = THREE.Vector3;
 
@@ -24,7 +25,7 @@ export class Director {
   /** true on the frame of a hard cut */
   cut = true;
   private P = new V(); private D = new V(); private vel = new V(); private prevVel = new V(); private lag = new V(); private lagV = new V(); private side = new V(1, 0, 0); private look = { x: 0, y: 0 };
-  private az = 0; private el = 0; private zoom = 1; private aim = new V(); private aimV = new V(); private fov = 40; private t = 0; private spot = new V(); private spotOk = false; private focusK = 0; private dist = 0; private tmp = new V(); private tmp2 = new V(); private prevAcc = new V(); private apogeeSeen = false;
+  private az = 0; private el = 0; private zoom = 1; private aim = new V(); private aimV = new V(); private fov = 40; private t = 0; private dir0 = new V(); private dirV = new V(); private spot = new V(); private spotOk = false; private focusK = 0; private dist = 0; private tmp = new V(); private tmp2 = new V(); private prevAcc = new V(); private apogeeSeen = false;
 
   constructor(private s: Stagecraft) { this.pickSide(); }
   private pickSide(): void {
@@ -41,10 +42,10 @@ export class Director {
     if (bodyId !== 0 && type !== 'separation') return; if (type === 'apogee') this.apogeeSeen = true;
     if (this.manual) return; const quick = warp > 2.5;
     switch (type) {
-      case 'ignition': this.cue('pad', 1.6, 5); break;
+      case 'ignition': this.cue('pad', 1.6, 4); break;
       case 'mach1': if (!quick) this.cue('chase', 2.6, 2); break;
       case 'maxQ': if (!quick) this.cue('onboard', 3.4, 2); break;
-      case 'burnout': if (!quick) this.cue('tracking', 3.5, 2); break;
+      case 'burnout': if (!quick) this.cue('chase', 3.5, 1); break;
       case 'separation': this.cue('wide', 4.2, 4); break;
       case 'stageIgnition': this.cue('chase', 3, 3); break;
       case 'apogee': this.cue('chase', 4, 4); break;
@@ -56,7 +57,7 @@ export class Director {
   }
   private auto(dt: number, s: SimSnapshot, warp: number): void {
     this.hold -= dt; const L = this.s.length;
-    if (this.current === 'pad' && s.altitude > Math.max(18, L * 9) && (this.hold < 0 || s.speed > 25)) this.cue('chase', 3.2, 5);
+    if (this.current === 'pad' && s.altitude > Math.max(10, L * 6) && (this.hold < 0 || s.speed > 16)) this.cue('tracking', 1.7, 5);
     if (this.current === 'onboard' && this.hold < 0) this.cue('chase', 4, 1);
     if (this.current === 'wide' && this.hold < 0) this.cue('chase', 3, 1);
     if (this.current === 'tracking' && this.hold < 0 && (s.phase === 'coast' || s.phase === 'boost')) this.cue('chase', 5, 1);
@@ -97,17 +98,20 @@ export class Director {
       const g = S.groundAt(sh.pos.x, sh.pos.z) + 0.45; if (sh.pos.y < g) sh.pos.y = g;
       this.near = this.dist > 14 ? 0.3 : null;
     } else if (cam === 'pad') {
-      const r = (1.9 + L * 1.25) * this.zoom * (S.aspect < 1 ? 1.4 : 1), a = this.az - 0.35; sh.pos.set(S.pad.x + Math.sin(a) * r, 0, S.pad.z + Math.cos(a) * r); sh.pos.y = S.groundAt(sh.pos.x, sh.pos.z) + 0.32 + Math.max(0, this.el) * r;
+      const r = (2.6 + L * 2.1) * this.zoom * (S.aspect < 1 ? 1.4 : 1), a = this.az - 0.35; sh.pos.set(S.pad.x + Math.sin(a) * r, 0, S.pad.z + Math.cos(a) * r); sh.pos.y = S.groundAt(sh.pos.x, sh.pos.z) + 0.32 + Math.max(0, this.el) * r;
       const up = smoothstep(s.altitude, 0, L * 4); sh.target.copy(this.P).addScaledVector(this.D, L * 0.12 * (1 - up)); if (first) this.aim.copy(sh.target); else this.aim.lerp(sh.target, clamp(dt * 14, 0, 1)); const d = this.tmp.subVectors(sh.target, this.aim); this.aim.addScaledVector(d, clamp(s.speed / 40, 0, 0.8)); sh.target.copy(this.aim);
-      const far = sh.pos.distanceTo(this.P); sh.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * 1.25 / Math.max(far, 0.1))), 6, 58); if (far > 60) this.near = clamp(far * 0.02, 0.08, 200);
+      const far = sh.pos.distanceTo(this.P); sh.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * 1.5 / Math.max(far, 0.1))), this.manual ? 6 : 38, 64); if (far > 60) this.near = clamp(far * 0.02, 0.08, 200); if (S.aspect > 1 && !this.manual) aimOff(sh, 0, 0.42 * smoothstep(s.altitude, 0, L * 1.5), S.aspect);
     } else if (cam === 'tracking' || cam === 'landing') {
       if (cam === 'landing') { if (!this.spotOk) this.pickSpot(); sh.pos.copy(this.spot); }
       else { // a camera operator standing just behind the player
         const o = this.tmp.subVectors(S.player, S.pad).setY(0); if (o.lengthSq() < 0.01) o.set(1, 0, 0); o.normalize(); sh.pos.copy(S.player).addScaledVector(o, 2.6); sh.pos.x += o.z * 1.5; sh.pos.z -= o.x * 1.5; sh.pos.y = Math.max(S.player.y, S.groundAt(sh.pos.x, sh.pos.z)) + 1.75;
       }
       const d = this.tmp.subVectors(mid, sh.pos), far = Math.max(1, d.length()); d.divideScalar(far); if (first || this.aim.lengthSq() < 0.5 || this.aim.length() > 1.5) { this.aim.copy(d); this.aimV.set(0, 0, 0); }
-      const k = 60, c = 14; this.aimV.addScaledVector(this.prevAcc.subVectors(d, this.aim), k * dt).multiplyScalar(Math.max(0, 1 - c * dt)); this.aim.addScaledVector(this.aimV, dt); this.aim.normalize(); if (this.aim.dot(d) < Math.cos(0.35 * THREE.MathUtils.degToRad(this.fov))) this.aim.lerp(d, clamp(dt * 9, 0, 1)).normalize();
-      const want = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * (cam === 'landing' ? 1.5 : 2) / far)) * this.zoom, 0.45, cam === 'landing' ? 46 : 50); this.fov = first ? want : damp(this.fov, want, 2.4, dt);
+      // a spring with the target's own angular speed fed forward, so a fast climb stays in the picture and only surprises lag
+      const n = Math.max(1, Math.ceil(dt / 0.02)), h = dt / n; if (first || dt < 1e-5) this.dirV.set(0, 0, 0); else this.dirV.subVectors(d, this.dir0).divideScalar(dt); if (this.dirV.lengthSq() > 9) this.dirV.setLength(3);
+      for (let i = 0; i < n; i++) { this.prevAcc.copy(first ? d : this.dir0).lerp(d, (i + 1) / n).sub(this.aim).multiplyScalar(60 * h); this.aimV.add(this.prevAcc).addScaledVector(this.prevAcc.subVectors(this.dirV, this.aimV), Math.min(1, 14 * h)); this.aim.addScaledVector(this.aimV, h); } this.dir0.copy(d); this.aim.normalize();
+      const off = Math.acos(clamp(this.aim.dot(d), -1, 1)), lim = 0.22 * THREE.MathUtils.degToRad(this.fov); if (off > lim) this.aim.lerp(d, 1 - lim / off).normalize();
+      const want = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * (cam === 'landing' ? 1.5 : 2) / far)) * this.zoom, 0.45, cam === 'landing' ? 46 : 50); this.fov = first ? want : damp(this.fov, want, 4.5, dt);
       const w = S.reduced ? 0 : THREE.MathUtils.degToRad(this.fov) * 0.012; sh.target.copy(this.aim); sh.target.x += Math.sin(this.t * 1.7) * w; sh.target.y += Math.sin(this.t * 2.3 + 1) * w; sh.target.multiplyScalar(far).add(sh.pos); sh.fov = this.fov; this.near = clamp(far * 0.025, 0.08, 400);
       if (cam === 'landing' && far < 60) this.near = 0.08;
     } else { // on-board: bolted to the airframe, looking aft past the fins to the horizon

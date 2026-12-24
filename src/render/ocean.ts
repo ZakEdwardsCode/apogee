@@ -81,7 +81,8 @@ void main() {
   // reefs, sand bars and darker channels, seen as colour only: the shoreline itself is left alone
   float open_ = smoothstep(1.6, 5.0, dep);
   if (open_ > 0.0) { float bar = texture2D(pFlat, p / 9300.0 + 0.23).r, chan = texture2D(pFlat, p / 6100.0 + (bar - 0.5) * 0.12).b, lump = texture2D(pFlat, p / 1150.0 + 0.61).r;
-    bed = max(bed + open_ * (smoothstep(0.42, 0.72, bar) * 17.0 + smoothstep(0.72, 0.98, chan) * 9.0 + (lump - 0.5) * 7.0 - 1.0), 0.9 * open_); }
+    bed = max(bed + open_ * (smoothstep(0.42, 0.72, bar) * 17.0 + smoothstep(0.72, 0.98, chan) * 9.0 + (lump - 0.5) * 7.0 - 1.0), 0.9 * open_);
+    bed = mix(bed, 2.6 + lump * 9.0, smoothstep(0.55, 0.70, bar * 0.8 + lump * 0.2) * smoothstep(6.0, 20.0, dep) * (1.0 - smoothstep(26000.0, 42000.0, length(p)))); }
   float path = bed * (1.0 / muW + 1.0 / max(sqrt(1.0 - (1.0 - hzSun.y * hzSun.y) * 0.565), 0.5));
   vec3 K = vec3(0.32, 0.047, 0.038);
   highp vec2 pb = p - V.xz * bed * 0.7;

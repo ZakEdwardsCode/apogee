@@ -10,3 +10,5 @@ html, body, #ui { margin: 0; height: 100%; } body { overflow: hidden; background
 .gx-oops { position: absolute; inset: 0; display: grid; place-items: center; } .gx-oops .ak-card { padding: 26px 30px; max-width: 460px; display: grid; gap: 16px; justify-items: start; pointer-events: auto; } .gx-oops h1 { margin: 0; font-size: 28px; line-height: 1.15; } .gx-oops p { margin: 0; line-height: 1.5; } .gx-oops.is-full { position: fixed; background: var(--sheet); z-index: 950; }
 .gx-flash { position: fixed; inset: 0; background: #fff; pointer-events: none; animation: gx-flash .5s ease both; z-index: 800; } @keyframes gx-flash { from { opacity: .85; } to { opacity: 0; visibility: hidden; } }
 @media (prefers-reduced-motion: reduce) { .gx-fact, .gx-flash { animation: none; } .gx-flash { display: none; } }
+/* on short windows the aim panel scrolls inside itself, so its button can always be reached */
+.af-aim { max-height: calc(100dvh - 24px); overflow-y: auto; overscroll-behavior: contain; }

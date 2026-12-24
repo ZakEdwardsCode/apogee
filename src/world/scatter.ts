@@ -8,7 +8,7 @@ interface Kind { chunks: Chunk[]; smax: number; items: Item[]; pack: Float32Arra
 const QK: Record<Quality, number> = { low: .5, medium: .75, high: 1, ultra: 1.4 };
 
 export class Scatter {
-  readonly group = new THREE.Group(); private kinds: Kind[] = []; private pos = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private sp = new THREE.Sphere(); private q: Quality | '' = ''; private fov = 0;
+  readonly group = new THREE.Group(); private kinds: Kind[] = []; private pos = new THREE.Vector3(1e9, 0, 0); private dir = new THREE.Vector3(); private tmp = new THREE.Vector3(); private fr = new THREE.Frustum(); private pm = new THREE.Matrix4(); private sp = new THREE.Sphere(); private q: Quality | '' = ''; private fov = 0;
   /** dist[i] = metres (per unit of instance scale) at which lod i hands over; the last one is the cull distance */
   add(model: Model, items: Item[], dist: number[], radius: number, o: { cast?: number; receive?: boolean } = {}): void {
     if (!items.length) return; const CS = 96, ck = (t: Item) => (Math.floor(t.x / CS) + 2048) * 4096 + Math.floor(t.z / CS) + 2048; items = items.slice().sort((a, b) => ck(a) - ck(b)); const chunks: Chunk[] = []; let smax = 0;
@@ -18,15 +18,15 @@ export class Scatter {
     this.kinds.push({ chunks, smax, items, pack, var: va, meshes, dist, radius, cast: true });
   }
   update(cam: THREE.PerspectiveCamera, q: Quality): void {
-    const d = cam.getWorldDirection(new THREE.Vector3()); if (q === this.q && cam.fov === this.fov && cam.position.distanceToSquared(this.pos) < 2.2 && d.dot(this.dir) > .9985) return; this.q = q; this.fov = cam.fov; this.pos.copy(cam.position); this.dir.copy(d);
+    const d = cam.getWorldDirection(this.tmp); if (q === this.q && cam.fov === this.fov && cam.position.distanceToSquared(this.pos) < 2.2 && d.dot(this.dir) > .9945) return; this.q = q; this.fov = cam.fov; this.pos.copy(cam.position); this.dir.copy(d);
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const zoom = Math.max(1, 50 / cam.fov);
     for (const k of this.kinds) {
       const lodN = k.meshes[0]!.length, cnt = k.meshes.map(v => v.map(() => 0)), kq = QK[q] * zoom;
       const far = k.dist[lodN - 1]! * kq * k.smax;
-      for (const ch of k.chunks) { const cd = ch.s.center.distanceTo(this.pos); if (cd - ch.s.radius > far) continue; if (cd > 90 + ch.s.radius) { this.sp.center.copy(ch.s.center); this.sp.radius = ch.s.radius + cd * .06; if (!this.fr.intersectsSphere(this.sp)) continue; }
+      for (const ch of k.chunks) { const cd = ch.s.center.distanceTo(this.pos); if (cd - ch.s.radius > far) continue; if (cd > 90 + ch.s.radius) { this.sp.center.copy(ch.s.center); this.sp.radius = ch.s.radius + cd * .11; if (!this.fr.intersectsSphere(this.sp)) continue; }
       for (let i = ch.a; i < ch.b; i++) {
         const t = k.items[i]!, dx = t.x - this.pos.x, dy = t.y - this.pos.y, dz = t.z - this.pos.z, D = Math.sqrt(dx * dx + dy * dy + dz * dz), r = k.radius * t.s; let l = 0; while (l < lodN && D > k.dist[l]! * kq * t.s) l++; if (l >= lodN) continue;
-        if (D > 70 + r) { this.sp.center.set(t.x, t.y, t.z); this.sp.radius = r * 2 + 4 + D * .05; if (!this.fr.intersectsSphere(this.sp)) continue; }
+        if (D > 70 + r) { this.sp.center.set(t.x, t.y, t.z); this.sp.radius = r * 2 + 4 + D * .11; if (!this.fr.intersectsSphere(this.sp)) continue; }
         const v = k.var[i]!, c = cnt[v]!, j = c[l]!++, o = i * 16; for (const m of k.meshes[v]![l]!) { const a = m.instanceMatrix.array as Float32Array; for (let e = 0; e < 16; e++) a[j * 16 + e] = k.pack[o + e]!; }
       } }
       k.meshes.forEach((v, vi) => v.forEach((parts, l) => parts.forEach(m => { m.count = cnt[vi]![l]!; m.visible = m.count > 0; if (m.count) { m.instanceMatrix.clearUpdateRanges(); m.instanceMatrix.addUpdateRange(0, m.count * 16); m.instanceMatrix.needsUpdate = true; } })));

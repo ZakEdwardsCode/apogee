@@ -42,6 +42,8 @@ export class SiteStage {
   readonly site: SiteId; readonly group = new THREE.Group(); readonly solids: Solids; readonly player: Player; readonly rail = new Rail(); readonly model = new RocketModel(); readonly follow: FollowCamera; readonly flow: FieldFlow;
   mode: Mode = 'field'; run: FlightRun | null = null; private director: Director | null = null; private tape: ReplayTape | null = null; private tapeFleet: Fleet | null = null; private tapeT = -1;
   private smoke: SimSnapshot | null = null; private smokeDt = 0;
+  /** came down in the sea */
+  afloat = false; private settle = 0; private canopy = 0;
   private boxT = 0; private boxX = -0.2; private boxY = 0;
   private shot = new Shot(); private craft: Stagecraft; private look = { x: 0, y: 0 }; private tmp = new V(); private tmp2 = new V(); private mid = new V(); private focus = new V(); private q = new THREE.Quaternion();
   private cd = 0; private counting = false; private cdLast = -1; private armT = 0; private armCut = -1;
@@ -78,7 +80,7 @@ export class SiteStage {
     this.setCraft(s.design); this.director = new Director(this.craft); this.autoCam = 'pad'; set({ cameraMode: 'pad', timeScale: 1, events: [], snap: structuredClone(this.run.snap), countdown: null }); this.snapT = 0;
   }
   private setCraft(d: RocketDesign): void { this.craft.length = this.model.length; this.craft.radius = Math.max(...d.stages.map((q) => q.body.diameter)) / 2; this.craft.chuteReach = Math.max(d.recovery.main?.diameter ?? 0, d.recovery.drogue?.diameter ?? 0) * 1.5; this.craft.reduced = get().settings.reducedMotion; }
-  skip(): void { const r = this.run; if (!r || this.closing) return; const ev = r.skip(); set({ events: [...get().events, ...ev], snap: structuredClone(r.snap), timeScale: 1 }); this.close(); }
+  skip(): void { const r = this.run; if (!r || this.closing) return; const ev = r.skip(); this.splash(ev); set({ events: [...get().events, ...ev], snap: structuredClone(r.snap), timeScale: 1 }); this.close(); }
   private close(): void {
     const r = this.run!; if (this.closing) return; this.closing = true; const rec = buildRecord(r.design, r.launch, r.sim, get().missionId); this.d.finished(rec, this.thumb);
   }
@@ -87,14 +89,14 @@ export class SiteStage {
   enterResults(rec: FlightRecord, a: DesignAnalysis | null, fromElsewhere: boolean): void { this.flow.hush();
     const an = a ?? analyseDesign(rec.design, rec.launch); this.reset(); this.mode = 'results'; this.d.input.wantLock = false; this.d.input.releaseLock(); this.useDesign(rec.design, an); this.setCraft(rec.design);
     if (fromElsewhere) { this.flow.showPlanted(rec.launch); } this.player.ch.setCarry(null);
-    this.tape = new ReplayTape(rec, an); this.tapeFleet = new Fleet(this.model, this.group, rec.design, an, this.dress); this.director = new Director(this.craft); this.wasReplaying = false; this.orbit = Math.atan2(this.craft.sun.x, this.craft.sun.z) + 0.7; this.orbitEl = 0.16; this.orbitZoom = 1; this.rest(rec, an);
+    this.tape = new ReplayTape(rec, an); this.tape.water = (x, z) => this.d.world.isWater(x, z); this.tapeFleet = new Fleet(this.model, this.group, rec.design, an, this.dress); this.director = new Director(this.craft); this.wasReplaying = false; this.orbit = Math.atan2(this.craft.sun.x, this.craft.sun.z) + 0.7; this.orbitEl = 0.16; this.orbitZoom = 1; this.rest(rec, an);
   }
   private lost = false; private standBy = new V();
   /** put everything where it ended up */
   private rest(rec: FlightRecord, a: DesignAnalysis): void {
-    const w = this.d.world, t = this.tape!, h = (x: number, z: number): number => w.heightAt(x, z); this.d.vfx.clear(); this.d.vfx.begin(rec.design, a, rec.launch, h); t.seek(0, h); t.seek(flightEnd(rec), h); this.tapeFleet!.sync(t.snapshot); this.tapeT = flightEnd(rec); const o = rec.summary.outcome, b = t.snapshot.bodies[0];
+    const w = this.d.world, t = this.tape!, h = (x: number, z: number): number => w.heightAt(x, z); this.d.vfx.clear(); this.d.vfx.begin(rec.design, a, rec.launch, h); t.seek(0, h); t.seek(flightEnd(rec) + 3, h); this.tapeFleet!.sync(t.snapshot); this.settle = 14; this.afloat = t.snapshot.bodies[0].alive && w.isWater(t.snapshot.bodies[0].origin[0], t.snapshot.bodies[0].origin[2]); this.tapeT = flightEnd(rec); const o = rec.summary.outcome, b = t.snapshot.bodies[0];
     this.lost = o === 'escaped' || o === 'shredded' || o === 'motorBurst' || b.origin[1] - h(b.origin[0], b.origin[2]) > 40; const p = this.player;
-    if (this.lost) this.focus.copy(this.flow.railFoot); else { this.focus.set(...b.origin); this.focus.y = Math.max(this.focus.y, h(b.origin[0], b.origin[2])); }
+    if (this.lost) this.focus.copy(this.flow.railFoot); else { this.focus.set(...b.origin); this.focus.y = Math.max(this.focus.y, h(b.origin[0], b.origin[2])); } this.canopy = b.chute?.diameter ?? 0;
     // walk over and stand beside it
     const sunA = this.orbit; let ok = false; for (let i = 0; i < 16 && !ok; i++) { const an = sunA + (i % 2 ? -1 : 1) * Math.ceil(i / 2) * 0.4 + 0.9, r = (this.lost ? 2.2 : 1 + this.craft.length * 0.55), x = this.focus.x + Math.sin(an) * r, z = this.focus.z + Math.cos(an) * r; if (!w.isWater(x, z) && this.solids.clear(x, z, 0.5) && Math.abs(h(x, z) - this.focus.y) < 1.4) { p.place(x, z, 0); this.standBy.set(this.focus.x, 0, this.focus.z); p.face(this.standBy); ok = true; } }
     p.ch.setMood(o === 'landed' || o === 'escaped' ? 'star' : 'oops', 60); p.ch.play(o === 'landed' || o === 'escaped' ? 'jumpJoy' : o === 'hardLanding' ? 'yes' : 'facepalm'); this.d.engine.environment.cut();
@@ -112,7 +114,7 @@ export class SiteStage {
       default: shot = this.review(ctx); focus = this.wasReplaying ? this.mid : this.focus; radius = Math.max(8, this.craft.length * 3 + 4);
     }
     if (this.mode !== 'field') this.rail.update(dt); this.shadowR = damp(this.shadowR, radius, 6, dt); env.setShadowFocus(focus, this.shadowR);
-    op.apply(shot, dt); engine.camera.updateMatrixWorld(); if (this.smoke) { this.d.vfx.update(this.smoke, ctx, this.smokeDt); this.smoke = null; } world.update(ctx, this.player.pos);
+    op.apply(shot, dt); engine.camera.updateMatrixWorld(); if (this.smoke) { for (; this.settle > 0; this.settle--) this.d.vfx.update(this.smoke, ctx, 0.2); this.d.vfx.update(this.smoke, ctx, this.smokeDt); this.smoke = null; } world.update(ctx, this.player.pos);
   }
   private focusMid(s: SimSnapshot): void { const b = s.bodies[0]; this.mid.set(0, b.length / 2, 0).applyQuaternion(this.q.set(b.quat[0], b.quat[1], b.quat[2], b.quat[3])); this.mid.x += b.origin[0]; this.mid.y += b.origin[1]; this.mid.z += b.origin[2]; }
 
@@ -133,7 +135,7 @@ export class SiteStage {
 
   private fly(ctx: FrameCtx): Shot {
     const r = this.run!, dir = this.director!, { engine, world, input, op } = this.d, s = get(), warp = s.timeScale, dt = ctx.dt; const ev = this.closing ? [] : r.update(ctx, warp); this.smoke = r.snap; this.smokeDt = this.closing || r.sim.done ? dt : dt * warp; const snap = r.snap, b = snap.bodies[0]; this.focusMid(snap);
-    for (const e of ev) this.happen(e, warp, dir); if (ev.length) set({ events: [...get().events, ...ev] });
+    this.splash(ev); for (const e of ev) this.happen(e, warp, dir); if (ev.length) set({ events: [...get().events, ...ev] });
     const shot = dir.update(dt, snap, warp, input); if (dir.cut) { op.cut(); engine.environment.cut(); } engine.nearOverride = dir.near; const cam = dir.current === 'landing' ? 'tracking' : dir.current === 'wide' ? 'chase' : dir.current; if (!dir.isManual && cam !== this.autoCam) { this.autoCam = cam; set({ cameraMode: cam }); }
     this.effects(ctx, snap, shot, dir.current === 'onboard');
     if (!this.thumb && dir.cut && snap.phase === 'boost' && snap.altitude > this.craft.length * 2) this.portrait(); else if (!this.thumb && snap.phase === 'boost' && snap.altitude > Math.max(26, this.craft.length * 12)) this.portrait();
@@ -143,6 +145,8 @@ export class SiteStage {
     // over?
     const still = b.landed || !b.alive && snap.heightAboveGround < 3 || r.sim.done; if (still || !b.alive) this.ended += dt; if (still && warp !== 1 && this.ended < dt * 1.5) set({ timeScale: 1 }); if (this.ended > (b.alive ? 4 : 5.5) && !this.closing) this.close(); return shot;
   }
+  /** the physics only knows a surface; say so when that surface is water */
+  private splash(ev: FlightEvent[]): void { for (const e of ev) if (e.type === 'touchdown' && e.bodyId === 0) { const o = this.run!.snap.bodies[0].origin; if (this.d.world.isWater(o[0], o[2])) e.text = `Splashdown. ${e.text.replace(/^Touchdown at/, 'It met the water at')} It floats, so nothing is lost.`; } }
   private happen(e: FlightEvent, warp: number, dir: Director): void {
     const d = this.d.engine.camera.position.distanceTo(this.mid); audio.event(e, d); dir.onEvent(e.type, e.bodyId, warp); if (e.bodyId !== 0) return; const ch = this.player.ch;
     switch (e.type) {
@@ -174,9 +178,9 @@ export class SiteStage {
       this.shot.copy(s); if (!R.fullscreen && asp > 1) aimOff(this.shot, -0.62, 0, asp); return this.shot;
     }
     if (this.wasReplaying) { this.wasReplaying = false; audio.engine(null); this.rest(t.flight, analysisOf(t)); op.cut(); }
-    engine.nearOverride = null; this.smoke = t.snapshot; this.smokeDt = dt; this.player.ch.lookAt(this.lost ? null : this.focus);
+    engine.nearOverride = null; if (this.afloat && !this.lost) { t.swell += dt; t.seek(flightEnd(t.flight) + 3, h); this.tapeFleet!.sync(t.snapshot); } this.smoke = t.snapshot; this.smokeDt = dt; this.player.ch.lookAt(this.lost ? null : this.focus);
     input.look(this.look); this.orbitZoom = clamp(this.orbitZoom * Math.exp(input.zoom() * 0.12), 0.5, 3); this.orbit += (get().settings.reducedMotion ? 0 : dt * 0.055) - this.look.x; this.orbitEl = clamp(this.orbitEl + this.look.y, 0.02, 1.2);
-    const s = this.shot, L = this.craft.length, r = (2.6 + (this.lost ? 3.5 : L * 1.5)) * this.orbitZoom, ce = Math.cos(this.orbitEl); s.target.copy(this.focus); s.target.y += this.lost ? 1.2 : 0.55; s.pos.set(Math.sin(this.orbit) * ce, Math.sin(this.orbitEl), Math.cos(this.orbit) * ce).multiplyScalar(r).add(s.target); const g = h(s.pos.x, s.pos.z) + 0.45; if (s.pos.y < g) s.pos.y = g; s.fov = 44; s.near = 0.08; s.up.set(0, 1, 0); aimOff(s, asp > 1 ? -0.62 : 0, asp > 1 ? 0.02 : 0.6, asp); return s;
+    const s = this.shot, L = this.craft.length, r = (2.6 + (this.lost ? 3.5 : L * 1.5 + this.canopy * 0.9)) * this.orbitZoom, ce = Math.cos(this.orbitEl); s.target.copy(this.focus); s.target.y += this.lost ? 1.2 : 0.55; s.pos.set(Math.sin(this.orbit) * ce, Math.sin(this.orbitEl), Math.cos(this.orbit) * ce).multiplyScalar(r).add(s.target); const g = h(s.pos.x, s.pos.z) + 0.45; if (s.pos.y < g) s.pos.y = g; s.fov = 44; s.near = 0.08; s.up.set(0, 1, 0); aimOff(s, asp > 1 ? -0.62 : 0, asp > 1 ? 0.02 : 0.6, asp); return s;
   }
   /** off stage but kept warm for the way back */
   quiet(): void { this.reset(); this.mode = 'field'; set({ prompt: null }); }

@@ -235,12 +235,12 @@ def alpine():
         fo = ss(.05, .25, fbm(X, Z, 520, 5, s=25)+.10+.25*ss(60, 200, h))*ss(8, 45, h+30*n1+ss(500, 900, np.hypot(X, Z))*60)*ss(430, 300, hh)*ss(.95, .7, sl)
         if l == 0: fo = fo*ss(200, 330, np.hypot(X, Z))
         col = lay(g, '#a89f90', scree); col = lay(col, r, rock); f = lay(np.zeros_like(g), '#2c4d28', 1); f = lay(f, '#3d6330', ss(0, .5, n2)*.7)
-        fw = fo*(1-rock)*(1-scree*.7); col = lay(col, f, fw*(.92 if l >= 2 else .55))
+        fw = fo*(1-rock)*(1-scree*.7); col = lay(col, f, fw*(.92 if l >= 2 else .92*ss(500, 1500, np.maximum(abs(X), abs(Z)))+.5*ss(1500, 500, np.maximum(abs(X), abs(Z)))))
         sn = ss(820, 1180, hh+cav*260)*ss(1.6, .95, sl+n2*.2)+ss(1350, 1900, hh)*ss(2.6, 1.5, sl)*.8; sn = np.clip(sn+ss(600, 850, hh)*ss(.12, .5, cav)*ss(.9, .5, sl), 0, 1)
         col = lay(col, '#f4f8ff', sn); col = lay(col, '#dfeaf8', sn*ss(0, .5, n1)*.5)
         path = 0*X; aux[l]['fo'] = fw*(1-sn)
         if l <= 1:
-            path = np.exp(-(np.abs(X-(-14-.55*np.clip(-Z, -400, 160)*.35+7*np.sin(Z/23)))/.9)**4)*ss(-150, -140, Z)*ss(330, 300, Z)*ss(24, 34, np.abs(Z+25)+np.abs(X)*.4); col = lay(col, '#b09a75', path*.8)
+            path = np.exp(-(np.abs(X-(-14-.55*np.clip(-Z, -400, 160)*.35+7*np.sin(Z/23)))/1.45)**4)*ss(-150, -140, Z)*ss(330, 300, Z)*ss(24, 34, np.abs(Z+25)+np.abs(X)*.4); col = lay(col, '#b3a088', path*.95)
             lx, lz, rx, rz, ly = LAKE; bed = ss(ly+.55, ly+.1, h); near = np.hypot((X-lx)/rx, (Z-lz)/rz) < 1.5; bed = bed*near; col = lay(col, '#a99f86', bed); col = lay(col, '#5d7f73', bed*ss(ly-1, ly-6, h)*.8); path = np.maximum(path, bed)
         dirt = np.clip(np.maximum(scree, path), 0, 1)*(1-sn); rk = rock*(1-sn)*(1-dirt)
         return col, [dirt, rk, sn]          # layer0 = meadow
@@ -291,7 +291,7 @@ def moon():
     def paint(l, h, X, Z, dx, gx, gz, sl, cav):
         n1 = fbm(X, Z, 700, 7, s=51); n2 = fbm(X, Z, 45, 5, s=52); n3 = fbm(X, Z, 9000, 5, s=53)
         col = lay(np.zeros(X.shape+(3,)), '#8d8a86', 1); col = lay(col, '#a5a29c', ss(-.1, .5, n1)*.6); col = lay(col, '#76736f', ss(.0, .5, -n3)*.6); col = lay(col, '#989086', ss(.1, .6, n2)*.4)
-        col = lay(col, '#c9c6c0', np.clip(aux[l], 0, 1)*.62); col = lay(col, '#bdb9b2', ss(.25, .6, sl)*.55); col = lay(col, '#6f6c68', ss(.1, .8, nd.gaussian_filter(cav, 2))*.3)
+        col = lay(col, '#c9c6c0', np.clip(aux[l], 0, 1)*.62); col = lay(col, '#bdb9b2', ss(.25, .6, sl)*.55); col = lay(col, '#6f6c68', ss(.2, 1.6, nd.gaussian_filter(cav, 3))*.10)
         tr = 0*X
         if l == 0:
             for (x0, z0, x1, z1) in TRK: tr = np.maximum(tr, rut(X, Z, x0, z0, x1, z1))
