@@ -44,3 +44,4 @@
   .af-aim { width: 480px; display: grid; grid-template-columns: 180px minmax(0, 1fr); column-gap: 10px; align-content: start; padding: 14px 16px; } .af-aim .ak-card-head, .af-aim .ak-hint { display: none; } .af-aim-body { display: contents; }
   .af-dial { width: 180px; height: 180px; margin: 0; grid-row: 1 / 6; align-self: center; } .af-aim-big { text-align: left; font-size: 16px; min-height: 0; } .af-aim-quick { margin: 8px 0; } .af-aim-quick > * { padding: 0 6px; font-size: 13px; gap: 5px; } .af-aim-quick .ak-btn svg, .af-aim-quick .ak-btn i { display: none; } .is-aiming .af-compass { display: none; }
 }
+.is-tv:not(.is-small) .af-stick { bottom: 96px; }

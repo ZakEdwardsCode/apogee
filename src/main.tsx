@@ -1,6 +1,7 @@
 import { createRoot } from 'react-dom/client';
 import { App } from '@/ui/App';
-import { canDraw, Game } from '@/game/Game';
+import { canDraw, comeBack, Game } from '@/game/Game';
+import { guard, isXbox } from '@/render/guard';
 import { lockOn } from '@/career/parts';
 import { onLocked, startCareer, useCareer } from '@/career/state';
 import { seedStats, startClock } from '@/career/stats';
@@ -14,7 +15,8 @@ createRoot(document.getElementById('ui')!).render(<App />);
 document.getElementById('boot')?.remove();
 
 const debug = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
-if (!canDraw()) useShell.setState({ error: { title: 'This browser cannot draw the game', text: 'APOGEE needs WebGL 2. A current Chrome, Edge, Firefox or Safari has it. If yours is up to date, look for a setting called hardware acceleration and switch it on.', reload: true } });
+guard.open();
+if (!canDraw()) { if (guard.recent() || isXbox()) comeBack(); else useShell.setState({ error: { title: 'This browser cannot draw the game', text: 'APOGEE needs WebGL 2. A current Chrome, Edge, Firefox or Safari has it. If yours is up to date, look for a setting called hardware acceleration and switch it on.', reload: true } }); }
 else {
   const game = new Game(canvas); startCareer(); startClock(); onLocked((u) => toast(`You need ${u.name} for that. It is £${u.price.toLocaleString('en-GB')} in the shop.`, { kind: 'bad' })); setPickLock((k) => useCareer.getState().on ? lockOn(k, useCareer.getState().owned)?.name ?? null : null); void db.ready?.().then(() => db.listFlights()).then(seedStats).catch(() => { /* nothing to count */ }); addEventListener('apogee:skip', () => game.skipStep());
   const hooks = debug ? import('@/game/debug').then((m) => m.install(game)) : Promise.resolve();

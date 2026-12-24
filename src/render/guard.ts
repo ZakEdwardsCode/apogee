@@ -1,0 +1,29 @@
+/** Remembers when a device dropped the picture, so the next start asks less of it. */
+import type { Quality } from '@/core/contracts';
+
+const KEY = 'apogee.gpu', TIERS: Quality[] = ['low', 'medium', 'high', 'ultra'], DAY = 864e5;
+interface Kept { /** never above this */ max?: Quality; /** smaller textures as well */ lite?: boolean; at?: number; /** set while something big is loading */ busy?: Quality; /** times of the latest drops */ drops?: number[] }
+export const isXbox = (ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean => /Xbox/i.test(ua);
+const read = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
+const write = (k: Kept): void => { try { localStorage.setItem(KEY, JSON.stringify(k)); } catch { /* private mode */ } };
+/** pure, so it can be tested: what to allow after a drop at `q` */
+export function stepDown(k: Kept, q: Quality, now: number): Kept { const i = TIERS.indexOf(q); return { max: TIERS[Math.max(0, i - 1)], lite: k.lite || i === 0, at: now, drops: [...(k.drops ?? []), now].slice(-5) }; }
+
+export const guard = {
+  /** the page ended without a goodbye while loading: count it as a drop */
+  open(): void { const k = read(); if (k.busy) write(k.busy === 'low' && !k.at ? { at: Date.now() } /* once may just be the console being switched off */ : stepDown(k, k.busy, Date.now())); else if (k.at && Date.now() - k.at > (isXbox() ? 14 : 1) * DAY) write({}); },
+  dropped(q: Quality): void { write(stepDown(read(), q, Date.now())); },
+  cap(q: Quality): Quality { const m = read().max; return m && TIERS.indexOf(m) < TIERS.indexOf(q) ? m : q; },
+  /** a device with little room: keep one place in memory at a time */
+  lean(): boolean { return isXbox() || !!read().max; },
+  /** longest side of a picture on the graphics chip, or 0 for no limit */
+  textures(): number { return read().lite ? 512 : guard.lean() ? 1024 : 0; },
+  /** dropped in the last few minutes: browsers then refuse new pictures for a while */
+  recent(): boolean { const k = read(); return !!k.at && Date.now() - k.at < 6 * 60_000; },
+  /** it keeps happening, so stop reopening by itself */
+  looping(): boolean { return (read().drops ?? []).filter((t) => Date.now() - t < 10 * 60_000).length > 3; },
+  /** only consoles are watched this way: elsewhere closing a page mid-load is ordinary */
+  busy(q: Quality | null): void { if (!isXbox()) return; const k = read(); if (q) k.busy = q; else delete k.busy; write(k); },
+  /** chosen by hand, so forget the past */
+  forget(): void { write({}); },
+};

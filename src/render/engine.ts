@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
 import { Environment } from './environment';
 import { FinishEffect } from './post';
+import { guard, isXbox } from './guard';
 import { autoQuality } from './quality';
 
 export { autoQuality };
@@ -16,6 +17,8 @@ const TIERS: Record<Quality, Tier> = {
   high: { ratio: 1.5, ao: 1, aoSamples: 16, smaa: SMAAPreset.HIGH, msaa: 0, shafts: true, sharpen: true, floor: 0.55, mp: 3.7 },
   ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.6, mp: 8.3 },
 };
+/** a television shows softness, and pixels are cheap next to textures */
+if (isXbox()) TIERS.medium.mp = 2.1;
 const FAR = 300000;
 
 export class Engine implements IEngine {
@@ -44,6 +47,8 @@ export class Engine implements IEngine {
     const r = this.renderer;
     r.toneMapping = THREE.NoToneMapping; r.outputColorSpace = THREE.SRGBColorSpace;
     r.shadowMap.enabled = true; r.shadowMap.type = THREE.PCFShadowMap; r.info.autoReset = false;
+    // three shrinks any picture above this limit as it is sent to the chip
+    const most = guard.textures(); if (most) r.capabilities.maxTextureSize = Math.min(most, r.capabilities.maxTextureSize);
     this.camera.position.set(0, 1.7, 6);
     this.environment = new Environment(r);
     this.scene.add(this.environment.group);

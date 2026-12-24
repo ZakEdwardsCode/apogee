@@ -6,6 +6,7 @@ import { compass } from '@/ui/kit/format';
 import { MissionChip } from '@/ui/missions/MissionChip';
 import { chapterOf, useCareer } from '@/career/state';
 import { CHAPTERS } from '@/career/jobs';
+import { isXbox } from '@/render/guard';
 import { wrap } from '@/ui/flight/bits';
 import { safeDistance, useFieldInfo } from './state';
 import './field.css';
@@ -22,10 +23,10 @@ const STEPS: { id: FieldStep; title: string; short: string; help: string }[] = [
 /** The whole on-foot overlay. Mount while phase === 'field'. */
 export function FieldHud(): ReactNode {
   const step = useGame((s) => s.fieldStep);
-  const touch = useMedia('(pointer: coarse)'), small = useMedia(PHONE);
+  const touch = useMedia('(pointer: coarse)') || isXbox(), small = useMedia(PHONE);
   const aiming = step === 'aimRail';
   return (
-    <div className={cx('ak-root af-field', small && 'is-small', aiming && 'is-aiming')}>
+    <div className={cx('ak-root af-field', small && 'is-small', isXbox() && 'is-tv', aiming && 'is-aiming')}>
       {touch && !aiming && <LookPad />}
       <div className="af-field-left">{step === 'stroll' ? <Stroll /> : <><Checklist step={step} small={small} /><MissionChip /></>}</div>
       <CompassStrip />
