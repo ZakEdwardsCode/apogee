@@ -111,8 +111,15 @@ impl IFrameworkView_Impl for App_Impl {
     fn Uninitialize(&self) -> Result<()> { Ok(()) }
 }
 
+extern "system" { fn RoInitialize(kind: i32) -> windows::core::HRESULT; }
+/// Hands over to the console. It insists the thread asking is marked multi-threaded first (a console said so: 0x8001010E).
+fn run() -> Result<()> { let h = unsafe { RoInitialize(1) }; log::note(format!("threads {:#x}", h.0)); let s: IFrameworkViewSource = Source.into(); CoreApplication::Run(&s) }
+
 fn main() -> Result<()> {
-    log::start(); log::note("start"); log::flush(Duration::from_secs(3));
-    let s: IFrameworkViewSource = Source.into(); let r = CoreApplication::Run(&s);
+    let h = unsafe { RoInitialize(1) }; // before anything else touches the system
+    log::start(); log::note(format!("start {:#x}", h.0)); log::flush(Duration::from_secs(3));
+    let mut r = run();
+    // if this thread was already marked the other way it cannot be changed, so ask from a fresh one
+    if let Err(e) = &r { log::note(format!("first try {e}")); r = std::thread::spawn(run).join().unwrap_or_else(|_| Err(windows::core::Error::from_hresult(windows::core::HRESULT(0x8000FFFFu32 as i32)))); }
     log::note(format!("ended {r:?}")); log::flush(Duration::from_secs(3)); r
 }
