@@ -46,16 +46,15 @@ export class Solids {
     for (let i = -n; i <= n; i++) for (let j = -n; j <= n; j++) for (const c of this.grid.get(key(cx + i, cz + j)) ?? this.empty) if (c.y1 - this.world.heightAt(x, z) > 0.12 && inside(c, x, z, r)) return false;
     return true;
   }
-  /** first distance along a ray blocked by ground or something solid, or max */
-  cast(o: THREE.Vector3, d: THREE.Vector3, max: number, r = 0.22): number {
-    const n = Math.max(6, Math.ceil(max / 0.45)); let ox = o.x;
-    for (let i = 1; i <= n; i++) {
-      const t = (i / n) * max, x = ox + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t;
-      if (y < this.world.heightAt(x, z) + r) return Math.max(0, t - max / n);
-      for (const c of this.soft) if (y > c.y0 - r && y < c.y1 + r && inside(c, x, z, r)) return Math.max(0, t - max / n);
-      for (const c of this.at(x, z)) if (y > c.y0 - r && y < c.y1 + r && (c.type === 'box' || c.radius > 0.2) && inside(c, x, z, r)) return Math.max(0, t - max / n);
-    }
+  /** first distance along a ray blocked by ground or something solid, or max. Posts no thicker than `thin` are looked past. The answer is exact to a centimetre, so nothing leaning on it moves in jumps */
+  cast(o: THREE.Vector3, d: THREE.Vector3, max: number, r = 0.22, thin = 0.2): number {
+    const n = Math.max(6, Math.ceil(max / 0.45)); for (let i = 1; i <= n; i++) { const t = (i / n) * max; if (!this.blocked(o, d, t, r, thin)) continue; let a = t - max / n, b = t; while (b - a > 0.008) { const m = (a + b) / 2; if (this.blocked(o, d, m, r, thin)) b = m; else a = m; } return a; }
     return max;
+  }
+  private blocked(o: THREE.Vector3, d: THREE.Vector3, t: number, r: number, thin: number): boolean {
+    const x = o.x + d.x * t, y = o.y + d.y * t, z = o.z + d.z * t; if (y < this.world.heightAt(x, z) + r) return true;
+    for (const c of this.soft) if (y > c.y0 - r && y < c.y1 + r && inside(c, x, z, r)) return true;
+    for (const c of this.at(x, z)) if (y > c.y0 - r && y < c.y1 + r && (c.type === 'box' || c.radius > thin) && inside(c, x, z, r)) return true; return false;
   }
 }
 function local(c: Extract<Collider, { type: 'box' }>, x: number, z: number): [number, number] { const dx = x - c.x, dz = z - c.z, co = Math.cos(c.rotation), s = Math.sin(c.rotation); return [dx * co - dz * s, dx * s + dz * co]; }
