@@ -5,13 +5,11 @@ import { ArmedTv } from './Armed';
 import { BuildScreen } from './BuildScreen';
 import { FieldTv } from './Field';
 import { FlightTv } from './Flight';
+import { HubTv } from './Hub';
 import { LogbookScreen } from './LogbookScreen';
 import { ResultsScreen } from './ResultsScreen';
+import { TitleTv } from './Title';
 export const SCREENS: Partial<Record<Phase, ComponentType>> = {
-  workshop: BuildScreen,
-  field: FieldTv,
-  armed: ArmedTv,
-  flight: FlightTv,
-  results: ResultsScreen,
-  logbook: LogbookScreen,
+  title: TitleTv, site: HubTv, field: FieldTv, armed: ArmedTv, flight: FlightTv,
+  workshop: BuildScreen, results: ResultsScreen, logbook: LogbookScreen,
 };
