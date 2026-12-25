@@ -1,0 +1,15 @@
+; The Xbox lacks several of the api-ms-win-core-* names mingw links to, and then refuses to open the app (0x80070002).
+; These are exported by the real file behind those names.
+LIBRARY KERNELBASE.dll
+EXPORTS
+VirtualProtect
+VirtualQuery
+TlsGetValue
+RaiseException
+DeleteCriticalSection
+EnterCriticalSection
+InitializeCriticalSection
+LeaveCriticalSection
+WaitOnAddress
+WakeByAddressAll
+WakeByAddressSingle
