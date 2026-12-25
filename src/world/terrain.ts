@@ -2,7 +2,8 @@
 import * as THREE from 'three';
 import type { FrameCtx, IEnvironment, Quality } from '@/core/contracts';
 import { LEVELS, N } from './heightfield';
-import { HEIGHT_GLSL, patch, sunPatch, type Shared } from './shared';
+import { CONSOLE } from '@/render/console';
+import { HEIGHT_GLSL, LAWN, patch, sunPatch, type Shared } from './shared';
 
 export interface GroundLook {
   layers: [string, string, string, string];      // layer 0 fills whatever 1..3 leave
@@ -12,7 +13,7 @@ export interface GroundLook {
   far: [number, number, number, number];         // how much of the pattern survives in the enlarged far copies
   sea?: number; tint?: [number, number, number]; cliff: number;    // index of the layer mapped on the walls
 }
-const CELLS: Record<Quality, number> = { low: 16, medium: 20, high: 28, ultra: 40 };
+const CELLS: Record<Quality, number> = { low: 16, medium: 20, high: CONSOLE ? 24 : 28, ultra: 40 };
 const S0 = 0.25, REACH = 195000;
 
 export class Terrain {
@@ -26,6 +27,7 @@ export class Terrain {
     this.geo = new THREE.InstancedBufferGeometry(); this.inst = new THREE.InstancedBufferAttribute(new Float32Array(1600 * 3), 3); this.inst.setUsage(THREE.DynamicDrawUsage);
     this.material = new THREE.MeshStandardMaterial({ roughness: 1, metalness: 0 });
     this.mesh = new THREE.Mesh(this.geo, this.material); this.mesh.name = 'terrain'; this.mesh.frustumCulled = false; this.mesh.receiveShadow = true; this.mesh.castShadow = false;
+    if (CONSOLE) this.mesh.renderOrder = 100; // the dearest pixels in the game: draw them last, only where no plant or building already stands
   }
   static async create(sh: Shared, look: GroundLook, env: IEnvironment, layerSize = 1024): Promise<Terrain> {
     const t = new Terrain(sh, look);
@@ -38,16 +40,16 @@ export class Terrain {
     return t;
   }
   private setup(env: IEnvironment, macro: THREE.Texture, splat: THREE.Texture, lc: THREE.Texture, ld: THREE.Texture, mean: number[][]): void {
-    this.maps = { macro, splat }; const L = this.look, v4 = (a: number[]) => new THREE.Vector4(...(a as [number, number, number, number]));
+    this.maps = { macro, splat }; const L = CONSOLE ? quiet(this.look) : this.look, lawn = CONSOLE ? L.layers.findIndex(n => /grass/.test(n)) : -1, v4 = (a: number[]) => new THREE.Vector4(...(a as [number, number, number, number]));
     const u = { ...this.sh.u, tMacro: { value: macro }, tSplat: { value: splat }, tCol: { value: lc }, tDat: { value: ld }, uMean: { value: mean.map(v4) }, uScale: { value: v4(L.scale) }, uBump: { value: v4(L.bump) }, uCon: { value: v4(L.contrast) }, uRgh: { value: v4(L.rough) }, uFar: { value: v4(L.far) }, uSea: { value: L.sea ?? -1e5 }, uRange: this.uRange, uAlt: this.uAlt };
-    patch(this.material, `wterrain${L.cliff}${L.sea !== undefined ? 's' : ''}`, u, s => {
+    patch(this.material, `wterrain${L.cliff}${L.sea !== undefined ? 's' : ''}${lawn}`, u, s => {
       s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\n${HEIGHT_GLSL}\nattribute vec3 aNode; uniform float uRange, uAlt; varying highp vec3 vP; varying float vPad;`)
         .replace('#include <beginnormal_vertex>', 'vec3 objectNormal = vec3(0.0, 1.0, 0.0);')
         .replace('#include <begin_vertex>', /* glsl */ `
           highp vec2 xz = aNode.xy + position.xz * aNode.z;
           { highp float d = length(vec3(xz - wCam.xz, uAlt)); float k = clamp((d / (uRange * aNode.z) - 0.74) / 0.24, 0.0, 1.0); xz -= fract(position.xz * 0.5) * 2.0 * aNode.z * k; }
           highp vec3 transformed = vec3(xz.x, wGround(xz), xz.y); vP = transformed; vPad = wPadK(xz); transformed.y -= wCurve(xz);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEIGHT_GLSL}\n${GROUND_GLSL(L.cliff)}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEIGHT_GLSL}\n${GROUND_GLSL(L.cliff, lawn)}`)
         .replace('#include <map_fragment>', '#include <map_fragment>\n Ground gd = ground(vP); diffuseColor.rgb = gd.c;')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gd.r;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(mat3(viewMatrix) * gd.n); vec3 nonPerturbedNormal = normal;').replace('#include <normal_fragment_maps>', '')
@@ -86,7 +88,9 @@ export class Terrain {
   }
   dispose(): void { this.geo.dispose(); this.material.dispose(); this.textures.forEach(t => t.dispose()); }
 }
-const GROUND_GLSL = (cliff: number) => /* glsl */ `
+/** On a television a lawn is colour, not leaves: the photograph's own light and dark, read over and over into the distance, is what looks like grain. Grass layers keep a third of it; every layer lets go of its finest marks further off. */
+const quiet = (L: GroundLook): GroundLook => { const g = L.layers.map(n => /grass/.test(n)), f = (a: number[], k: number) => a.map((v, i) => g[i] ? v * k : v) as [number, number, number, number]; return { ...L, contrast: f(L.contrast, .32), bump: f(L.bump, .35) }; };
+const GROUND_GLSL = (cliff: number, lawn: number) => /* glsl */ `
 uniform highp sampler2DArray wN, tMacro, tSplat, tCol, tDat; uniform vec4 uMean[4], uScale, uBump, uCon, uRgh, uFar; uniform float uSea; varying highp vec3 vP; varying float vPad;
 struct Ground { vec3 c; vec3 n; float r, ao, cav, lit; };
 // two shifted copies chosen by slow noise, so no repeat is ever seen twice in a row
@@ -107,7 +111,7 @@ highp vec2 gPx, gPy;
 vec4 lv1(highp sampler2DArray t, highp vec2 p, int l) { highp float s = 1.0 / (2.0 * wHalf[l]); return textureGrad(t, vec3(p * s + 0.5, float(l)), gPx * s, gPy * s); }
 vec4 lv(highp sampler2DArray t, highp vec2 p, int l, float w) { vec4 a = lv1(t, p, l); return w >= 1.0 || l == 4 ? a : mix(lv1(t, p, l + 1), a, w); }
 Ground ground(highp vec3 P) {
-  Ground g; highp vec2 p = P.xz; gPx = dFdx(p); gPy = dFdy(p); int l = wLevel(p); float w = l < 4 ? wEdge(l, p) : 1.0; float dist = length(vViewPosition);
+  Ground g; highp vec2 p = P.xz; gPx = dFdx(p)${CONSOLE ? ' * 1.25' : ''}; gPy = dFdy(p)${CONSOLE ? ' * 1.25' : ''}; int l = wLevel(p); float w = l < 4 ? wEdge(l, p) : 1.0; float dist = length(vViewPosition);
   vec2 nn = lv(wN, p, l, w).xy; vec3 macro = lv(tMacro, p, l, w).rgb; vec3 sp = lv(tSplat, p, l, w).rgb; vec4 sh = lv(wS, p, l, w);
   vec4 det = texture(wD, p / 64.0), det2 = mix(texture(wD, p.yx / 487.0 + 0.21, 4.5), texture(wD, p / 1733.0 + 0.6, 4.5), 0.4); float near = smoothstep(260.0, 60.0, dist) * vPad;
   vec3 N = vec3(nn.x, 0.0, nn.y); N.y = sqrt(max(1.0 - dot(N, N), 0.02)); vec3 N0 = N; N = normalize(N - vec3(det.y, 0.0, det.z) * near);
@@ -125,9 +129,11 @@ Ground ground(highp vec3 P) {
     W[i] += (D[i].a - 0.5) * 0.55 * smoothstep(0.0, 0.25, W[i]); top = max(top, W[i]); }
   vec3 c = vec3(0.0), n = vec3(0.0); float r = 0.0, hh = 0.0, t = 0.0;
   for (int i = 0; i < 4; i++) { float q = max(W[i] - top + 0.16, 0.0); if (q <= 0.0) continue; t += q; c += C[i] * q; r += D[i].b * uRgh[i] * q; hh += D[i].a * q; n += (i == ${cliff} ? NN : vec3(D[i].x, 0.0, -D[i].y)) * q; }
-  c /= t; n /= t; r /= t; hh /= t;
+  c /= t; n /= t; r /= t; hh /= t;${CONSOLE ? ' float off = smoothstep(8.0, 60.0, dist); c = mix(c, vec3(1.0), off * 0.45); n *= 1.0 - off * 0.6; hh = mix(hh, 0.6, off * 0.7);' : ''}
   g.c = macro * clamp(c, 0.0, 2.6); g.n = normalize(N + n); g.cav = mix(0.72, 1.0, smoothstep(0.05, 0.5, hh)); g.ao = sh.b * mix(0.55, 1.0, smoothstep(0.0, 0.6, hh)); g.lit = sh.r;
   g.c *= 1.0 + clamp(det2.x * 1.4 + det.x * 0.7 * near, -0.10, 0.10);
+  ${lawn >= 0 ? `{ float gr = ${['1.0 - sp.r - sp.g - sp.b', 'sp.r', 'sp.g', 'sp.b'][lawn]}; gr = smoothstep(0.3, 0.8, gr); g.cav = mix(g.cav, 1.0, gr * 0.8); g.ao = mix(g.ao, sh.b, gr * 0.8);
+    float sweep = clamp(det2.x * 9.0 + det.x * 2.5 * near, -1.0, 1.0); g.c *= mix(vec3(1.0), ${LAWN}, gr) * mix(vec3(1.0), sweep > 0.0 ? mix(vec3(1.0), vec3(1.20, 1.09, 0.88), sweep) : mix(vec3(1.0), vec3(0.74, 0.86, 0.88), -sweep), gr); }` : ''}
   ${''}if (P.y < uSea + 1.3) {   // wet sand, then the bed with moving light on it
     float line = uSea + 0.22 + 0.16 * sin(wT * 0.55 + p.x * 0.045 + p.y * 0.03) + det.x * 2.0; float wet = 1.0 - smoothstep(line, line + 0.55, P.y); g.c *= mix(1.0, 0.60, wet); r = mix(r, 0.16 + hh * 0.2, wet * 0.9); g.n = normalize(mix(g.n, N0, wet * 0.6));
     float dp = uSea - P.y; if (dp > 0.0) { highp vec2 q = p * 0.55; float a = 0.0; for (int i = 0; i < 3; i++) { q += vec2(sin(q.y * 1.3 + wT * 0.9), cos(q.x * 1.1 - wT * 0.7)) * 0.6; a += abs(sin(q.x) + cos(q.y)); q = mat2(0.8, -0.6, 0.6, 0.8) * q * 1.35; } g.c *= 1.0 + (exp(-abs(a - 1.6) * 2.4) * 1.5 - 0.3) * smoothstep(0.0, 0.5, dp) * exp(-dp * 0.3) * smoothstep(140.0, 30.0, dist); r = 0.9; }

@@ -201,7 +201,7 @@ export class Vfx implements IVfx {
       vertexShader: 'varying vec3 p; varying vec3 n; varying vec3 v; void main(){ p = position; n = normalMatrix * normal; vec4 m = modelViewMatrix * vec4(position,1.); v = -m.xyz; gl_Position = projectionMatrix * m; }',
       fragmentShader: `varying vec3 p, n, v; uniform float uK, uT; uniform vec3 uC, uSunV; float h(vec2 q){ return fract(sin(dot(q, vec2(12.99,78.23))) * 43758.5); } float ns(vec2 q){ vec2 i = floor(q), f = fract(q); f = f*f*(3.-2.*f); return mix(mix(h(i),h(i+vec2(1,0)),f.x), mix(h(i+vec2(0,1)),h(i+vec2(1,1)),f.x), f.y); }
         void main(){ float u = -p.y / 4.6, a = atan(p.z, p.x); vec2 q = vec2(abs(a) * 5., u * 3. - uT * 9.); float k = ns(q) * .55 + ns(q * 2.7) * .3 + ns(q * 6.) * .15; vec3 N = normalize(n); float f = 1. - abs(dot(N, normalize(v)));
-          float al = smoothstep(0., .10, u) * pow(1. - u, 1.3) * mix(.6, 1., f * f) * smoothstep(.12, .75, k + (1. - u) * .35) * uK; float l = .72 + .28 * abs(dot(N, uSunV)); gl_FragColor = vec4(uC * l, min(.92, al * 1.7));
+          float al = smoothstep(0., .10, u) * pow(max(0., 1. - u), 1.3) * mix(.6, 1., f * f) * smoothstep(.12, .75, k + (1. - u) * .35) * uK; float l = .72 + .28 * abs(dot(N, uSunV)); gl_FragColor = vec4(uC * l, min(.92, al * 1.7));
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
         }` })); m.renderOrder = 21; m.visible = false; m.frustumCulled = false; return m;
