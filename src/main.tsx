@@ -11,6 +11,7 @@ import { dropLocal, findLocal } from '@/data/local';
 import { startCloud } from '@/data/cloud';
 import { setPickLock, toast } from '@/ui/kit';
 import { useShell } from '@/game/shell';
+import { TV } from '@/xbox/tv';
 
 const canvas = document.getElementById('view') as HTMLCanvasElement;
 createRoot(document.getElementById('ui')!).render(<App />);
@@ -22,5 +23,5 @@ if (!canDraw()) { if (guard.recent() || isXbox()) comeBack(); else useShell.setS
 else {
   const game = new Game(canvas); startCareer(); startClock(); onLocked((u) => toast(`You need ${u.name} for that. It is £${u.price.toLocaleString('en-GB')} in the shop.`, { kind: 'bad' })); setPickLock((k) => useCareer.getState().on ? lockOn(k, useCareer.getState().owned)?.name ?? null : null); void db.ready?.().then(() => db.listFlights()).then(seedStats).catch(() => { /* nothing to count */ }); addEventListener('apogee:skip', () => game.skipStep());
   const hooks = debug ? import('@/game/debug').then((m) => m.install(game)) : Promise.resolve();
-  void hooks.then(() => findLocal(() => { if (!useShell.getState().booted) location.reload(); })).then(() => startCloud()).then(() => game.boot()).catch((e: unknown) => { console.error(e); guard.report('stuck', { why: String(e).slice(0, 300) }); if (dropLocal()) { location.reload(); return; } useShell.setState({ error: { title: 'It did not start', text: 'Something went wrong while opening the workshop. Starting again usually sorts it out.', reload: true } }); });
+  void hooks.then(() => findLocal(() => { if (!useShell.getState().booted) location.reload(); })).then(() => startCloud()).then(() => game.boot()).then(async () => { if (TV) (await import('@/xbox/probe')).startProbe(game.engine); }).catch((e: unknown) => { console.error(e); guard.report('stuck', { why: String(e).slice(0, 300) }); if (dropLocal()) { location.reload(); return; } useShell.setState({ error: { title: 'It did not start', text: 'Something went wrong while opening the workshop. Starting again usually sorts it out.', reload: true } }); });
 }

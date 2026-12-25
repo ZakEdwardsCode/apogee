@@ -1,0 +1,9 @@
+/* The Xbox version only. Sizes are for a television across the room; 5% at the edges is kept clear because some televisions crop it. */
+:root { --tv-x: 5vw; --tv-y: 5vh; }
+.tv-fps { position: fixed; left: 14px; top: 10px; z-index: 9999; pointer-events: none; font: 600 13px/1 'Spline Sans Mono Variable', monospace; color: #fff; opacity: .75; text-shadow: 0 0 3px #000a, 0 1px 1px #0008; }
+.is-tv-app { cursor: none; }
+.is-tv-app .is-lit { outline: 4px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 9px #14213d, 0 12px 30px #0006; transition: outline-offset .12s ease-out; }
+.tv-g { display: inline-grid; place-items: center; min-width: 30px; height: 30px; padding: 0 7px; box-sizing: border-box; border-radius: 15px; background: #14213d; color: #fff; font: 800 15px/1 'Rubik Variable', sans-serif; font-style: normal; vertical-align: middle; }
+.tv-g.is-a { background: #2e8b2e; } .tv-g.is-b { background: #c8321f; } .tv-g.is-x { background: #1f62c8; } .tv-g.is-y { background: #c98a00; }
+.tv-g.is-lb, .tv-g.is-rb, .tv-g.is-lt, .tv-g.is-rt { border-radius: 8px; } .tv-g svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 2.2; }
+.tv-hints { display: flex; gap: 26px; align-items: center; } .tv-hints span { display: inline-flex; gap: 9px; align-items: center; font: 600 19px/1 'Rubik Variable', sans-serif; }

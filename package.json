@@ -8,7 +8,8 @@
     "build": "tsc --noEmit && vite build --outDir ${OUT:-dist} --emptyOutDir && node tools/files.mjs ${OUT:-dist}",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
-    "test": "vitest run"
+    "test": "vitest run",
+    "ship": "node tools/ship.mjs"
   },
   "dependencies": {
     "@fontsource-variable/rubik": "^5.3.1",
