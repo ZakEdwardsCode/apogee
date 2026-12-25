@@ -23,7 +23,7 @@ export function SettingsTab({ away = false }: { /** opened from the pause sheet:
     <OnOff label="Frames a second" note="Shown small, top left" value={fps} onChange={(v) => { setFps(v); setF(v); }} />
     <OnOff label="Less movement" note="Calmer cameras and no shake" value={s.reducedMotion} onChange={(reducedMotion) => put({ reducedMotion })} />
     <OnOff label="Equation marks" note="Mark numbers that have one" value={eq} onChange={(showEquations) => set({ showEquations })} />
-    {!away && <div className="xh-row"><span>Your game</span><div className="xh-pills"><button type="button" onClick={() => { uiSound('open'); setOver('code'); }}>{code ? `Save code ${showCode(code)}` : 'Save code'}</button>{company && <button type="button" onClick={() => { uiSound('open'); setOver('again'); }}>Start the career again</button>}</div></div>}
+    {!away && <div className="xh-row" data-row=""><span>Your game</span><div className="xh-pills"><button type="button" onClick={() => { uiSound('open'); setOver('code'); }}>{code ? `Save code ${showCode(code)}` : 'Save code'}</button>{company && <button type="button" onClick={() => { uiSound('open'); setOver('again'); }}>Start the career again</button>}</div></div>}
   </div>{over === 'code' && <SaveCodeTv onClose={() => setOver(null)} />}{over === 'again' && <Again onClose={() => setOver(null)} />}</>;
 }
 /** the pause sheet asks for settings with a 'tv:settings' event; they open over whatever is showing, and B goes back to the sheet */
