@@ -1,8 +1,0 @@
-LIBRARY ucrtbase.dll
-EXPORTS
-__p__environ
-__p__wenviron
-__daylight
-__timezone
-__tzname
-_tzset DATA

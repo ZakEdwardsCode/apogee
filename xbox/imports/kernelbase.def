@@ -1,15 +1,8 @@
-; The Xbox lacks several of the api-ms-win-core-* names mingw links to, and then refuses to open the app (0x80070002).
-; These are exported by the real file behind those names.
+; The Xbox lacks some api-ms-win-core-* names the Windows SDK links to, and then refuses to open the app (0x80070002).
+; Same reroutes as github.com/gianlucamazza/uwp-crossbuild, which were seen working on a Series S.
 LIBRARY KERNELBASE.dll
 EXPORTS
-VirtualProtect
-VirtualQuery
-TlsGetValue
-RaiseException
-DeleteCriticalSection
-EnterCriticalSection
-InitializeCriticalSection
-LeaveCriticalSection
-WaitOnAddress
-WakeByAddressAll
-WakeByAddressSingle
+EncodePointer
+DecodePointer
+AreFileApisANSI
+IsProcessorFeaturePresent

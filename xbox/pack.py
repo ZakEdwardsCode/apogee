@@ -8,10 +8,12 @@ b = bytearray(open(exe, 'rb').read()); pe = struct.unpack_from('<I', b, 60)[0]; 
 struct.pack_into('<H', b, at, struct.unpack_from('<H', b, at)[0] | 0x1000)  # runs in an app container
 open(stage + '/apogee.exe', 'wb').write(b)
 shutil.copy(f'{wv2}/runtimes/win-x64/native_uap/Microsoft.Web.WebView2.Core.dll', stage); shutil.copy(f'{wv2}/LICENSE.txt', stage + '/WebView2-LICENSE.txt'); shutil.copy(f'{wv2}/lib/Microsoft.Web.WebView2.Core.winmd', stage)
-# The Xbox will not open an app that asks for an api-ms-* name it lacks, so only allow the ones Microsoft's own file uses too.
-asks = lambda f: {l.split()[0].lower() for l in subprocess.run([sys.executable, here + '/imports/list.py', f], capture_output=True, text=True, check=True).stdout.splitlines()}
-extra = {n for n in asks(stage + '/apogee.exe') - asks(stage + '/Microsoft.Web.WebView2.Core.dll')} - {'ntdll.dll', 'kernelbase.dll', 'combase.dll', 'ucrtbase.dll'}
-assert not extra, f'the Xbox may not have {extra}'
+# Things that make the Xbox install an app but refuse to open it (0x80070002)
+sub = struct.unpack_from('<HH', b, pe + 72); assert (6, 2) <= sub <= (10, 0), f'asks for system version {sub}, the Xbox is 10.0'
+assert struct.unpack_from('<H', b, pe + 94)[0] & 0x1000, 'not marked as an app'
+asks = {l.split()[0].lower() for l in subprocess.run([sys.executable, here + '/imports/list.py', stage + '/apogee.exe'], capture_output=True, text=True, check=True).stdout.splitlines()}
+bad = {n for n in asks if re.match(r'api-ms-win-core-(rtlsupport|util|memory-l1-1-[1-9]|processthreads-l1-1-[1-9]|file-l1-2)', n)} | (asks & {'user32.dll', 'kernel32.dll', 'ws2_32.dll', 'vcruntime140.dll', 'vcruntime140_app.dll'})
+assert not bad, f'the Xbox does not have {bad}'
 icon = Image.open(here + '/../public/icons/icon-512.png').convert('RGBA')
 for n, w, h in [('StoreLogo', 50, 50), ('Square150', 150, 150), ('Square44', 44, 44), ('Square71', 71, 71), ('Square310', 310, 310), ('Wide310', 310, 150), ('Splash', 620, 300)]:
     s = min(w, h); im = Image.new('RGBA', (w, h), (142, 197, 255, 255)); i = icon.resize((s, s), Image.LANCZOS); im.paste(i, ((w - s) // 2, (h - s) // 2), i); im.save(f'{stage}/Assets/{n}.png')

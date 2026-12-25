@@ -1,12 +1,6 @@
-# builds on Linux: apt install mingw-w64 osslsigncode; rustup toolchain install nightly -c rust-src; then sh imports/make.sh; cargo build --release; python3 pack.py
 [build]
-target = "x86_64-uwp-windows-gnu"
+target = "x86_64-uwp-windows-msvc"
 
 [unstable]
 build-std = ["std", "panic_abort"]
 build-std-features = ["compiler-builtins-mem"]
-
-[target.x86_64-uwp-windows-gnu]
-linker = "x86_64-w64-mingw32-gcc"
-# first in line: names the Xbox only has under other files (see imports/)
-rustflags = ["-Zpre-link-arg=-Wl,-u,VirtualProtect", "-Zpre-link-arg=-Wl,-u,VirtualQuery", "-Zpre-link-arg=-Wl,-u,TlsGetValue", "-Zpre-link-arg=-Wl,-u,RaiseException", "-Zpre-link-arg=-Wl,-u,DeleteCriticalSection", "-Zpre-link-arg=-Wl,-u,EnterCriticalSection", "-Zpre-link-arg=-Wl,-u,InitializeCriticalSection", "-Zpre-link-arg=-Wl,-u,LeaveCriticalSection", "-Zpre-link-arg=-Wl,-u,WaitOnAddress", "-Zpre-link-arg=-Wl,-u,WakeByAddressAll", "-Zpre-link-arg=-Wl,-u,WakeByAddressSingle", "-Zpre-link-arg=-Wl,-u,RtlCaptureContext", "-Zpre-link-arg=-Wl,-u,RtlLookupFunctionEntry", "-Zpre-link-arg=-Wl,-u,RtlUnwindEx", "-Zpre-link-arg=-Wl,-u,RtlVirtualUnwind", "-Zpre-link-arg=-Wl,-u,__C_specific_handler", "-Zpre-link-arg=-Wl,-u,__p__environ", "-Zpre-link-arg=-Wl,-u,__p__wenviron", "-Zpre-link-arg=-Wl,-u,__daylight", "-Zpre-link-arg=-Wl,-u,__timezone", "-Zpre-link-arg=-Wl,-u,__tzname", "-Zpre-link-arg=-Wl,-u,__imp__tzset", "-Zpre-link-arg=-Limports", "-Zpre-link-arg=-lxbox_kernelbase", "-Zpre-link-arg=-lxbox_ntdll", "-Zpre-link-arg=-lxbox_ucrt", "-Clink-arg=-nodefaultlibs", "-Clink-arg=-Wl,--major-subsystem-version,10,--major-os-version,10,--start-group", "-Clink-arg=-lmingw32", "-Clink-arg=-lmingwex", "-Clink-arg=-lgcc_eh", "-Clink-arg=-lgcc", "-Clink-arg=-lucrtapp", "-Clink-arg=-lwindowsapp", "-Clink-arg=-lkernel32", "-Clink-arg=-Wl,--end-group"]
