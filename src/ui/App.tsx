@@ -17,6 +17,7 @@ import './app.css';
 import './landscape.css';
 
 const XboxExtras = lazy(() => import('@/xbox').then((m) => ({ default: m.XboxExtras })));
+const XboxScreen = lazy(() => import('@/xbox').then((m) => ({ default: m.XboxScreen })));
 const WorkshopScreen = lazy(() => import('@/ui/workshop').then((m) => ({ default: m.WorkshopScreen })));
 const SiteScreen = lazy(() => import('@/ui/site').then((m) => ({ default: m.SiteScreen })));
 const ResultsScreen = lazy(() => import('@/ui/results').then((m) => ({ default: m.ResultsScreen })));
@@ -53,7 +54,7 @@ function Cover(): ReactNode {
 export function App(): ReactNode {
   const err = useShell((s) => s.error), booted = useShell((s) => s.booted), phase = useGame((s) => s.phase), flash = useShell((s) => s.flash);
   if (err) return <ErrorCard {...err} />;
-  return <>{booted && <Guard name={phase}><Suspense fallback={null}><Screen /></Suspense></Guard>}<EquationHost /><MissionToast /><PadCrew /><ClashSheet />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover />{TV && <Suspense fallback={null}><XboxExtras /></Suspense>}</>;
+  return <>{booted && <Guard name={phase}><Suspense fallback={null}>{TV ? <XboxScreen phone={<Screen />} /> : <Screen />}</Suspense></Guard>}<EquationHost /><MissionToast /><PadCrew /><ClashSheet />{flash > 0 && <div key={flash} className="gx-flash" />}<Cover />{TV && <Suspense fallback={null}><XboxExtras /></Suspense>}</>;
 }
 export function ErrorCard({ title, text, reload }: { title: string; text: string; reload: boolean }): ReactNode {
   return <div className="ak-root gx-oops is-full"><div className="ak-card"><h1>{title}</h1><p>{text}</p>{reload && <Button variant="primary" icon="refresh" onClick={() => location.reload()}>Start again</Button>}</div></div>;
