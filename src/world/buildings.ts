@@ -37,26 +37,27 @@ async function gabled(bag: Bag, o: { w: number; d: number; wall: number; rise: n
   if (o.sign) { const [a, b, bg, fg] = o.sign; k.add(o.trim, rbox(2.1, .50, .04, .012), at(w * .08, y0 + wall + .02, hd + eave * .72 + .12, 0, -.08)).add(lit(bag, signTex(bag, 1024, 220, bg, fg, a, b)), new THREE.PlaneGeometry(2.0, .42), at(w * .08, y0 + wall + .022, hd + eave * .72 + .143, 0, -.08)); }
   return k.build('hut');
 }
-export async function coastHut(bag: Bag): Promise<Building> {
-  const [planks, trim, roof] = await Promise.all([bag.pbr('white_planks_clean', { tint: '#25b7c4', rough: .7, gain: 1.35 }), bag.pbr('weathered_planks', { tint: '#fff6ea', rough: .7 }), bag.pbr('corrugated_iron_02', { tint: '#ff7a5c', rough: .55, gain: 2.6 })]); const white = bag.paint('#fbf8f0', .5); void trim;
-  const g = await gabled(bag, { w: 4.6, d: 3.4, wall: 2.35, rise: 1.05, eave: .45, planks, trim: white, roof, roofUv: 1.1, door: bag.paint('#ffc61a', .5), shutter: bag.paint('#ffffff', .5), floor: .55, porch: true, sign: ['PELICAN KEY', 'Launch hut', '#ffffff', '#14213d'], board: .165 });
-  // surfboard and lifebuoy
-  const k = new Kit(bag), ring = new THREE.TorusGeometry(.30, .075, 16, 40); k.add(bag.paint('#ff5a1f', .55), ring, at(1.95, 1.35, 1.78)); const sb = new THREE.SphereGeometry(1, 32, 16).scale(.27, 1.12, .035); k.add(bag.paint('#fff4dc', .25), sb, at(-2.52, 1.62, .9, 0, 0, -.12)); k.add(bag.paint('#e5295f', .25), new THREE.SphereGeometry(1, 32, 16).scale(.06, 1.09, .038), at(-2.52, 1.62, .9, 0, 0, -.12)); g.add(k.build('extras')); return { group: g, hx: 2.45, hz: 1.85, h: 4 };
-}
 /** where it all starts: a brown board shed with an orange tin roof */
 export async function nanShed(bag: Bag, company: string): Promise<Building> {
   const [planks, trim, roof] = await Promise.all([bag.pbr('weathered_planks', { tint: '#f0ad6c', rough: .8, gain: 4 }), bag.pbr('rough_wood', { tint: '#f0dcc0', rough: .8 }), bag.pbr('corrugated_iron_02', { tint: '#ff6a2e', rough: .55, gain: 2.6 })]);
   return { group: await gabled(bag, { w: 3.8, d: 2.8, wall: 2.1, rise: .95, eave: .28, planks, trim, roof, roofUv: 1.1, door: bag.paint('#6b4426', .6), shutter: bag.paint('#fff6ea', .6), floor: .16, porch: false, sign: [company.toUpperCase(), 'Nan’s shed', '#fff6ea', '#14213d'], board: .15 }), hx: 2.0, hz: 1.5, h: 3.2 };
 }
-export async function nanCottage(bag: Bag): Promise<Building> {
+/** the house at the end of the garden path: cream boards, a red roof and a deep veranda */
+export async function gardenHouse(bag: Bag): Promise<Building> {
   const [planks, roof, stone] = await Promise.all([bag.pbr('white_planks_clean', { tint: '#fff0cf', rough: .7, gain: 1.35 }), bag.pbr('wood_planks', { tint: '#b86a4a' }), bag.pbr('concrete_pavement', { tint: '#d8cfc0', bump: 1.6 })]), white = bag.paint('#fbf8f0', .5), r = rng(8);
-  const g = await gabled(bag, { w: 7.4, d: 5, wall: 2.55, rise: 2.1, eave: .55, planks, trim: white, roof, roofUv: 1.2, door: bag.paint('#2f8f6b', .5), shutter: bag.paint('#2f8f6b', .5), floor: .3, stone, porch: false, board: .185 });
-  const k = new Kit(bag), leaf = bag.paint('#4d8a2f', .8), blooms = [bag.paint('#ff5fa0', .7), bag.paint('#ffffff', .7), bag.paint('#ffc61a', .7), bag.paint('#e5295f', .7)];
-  k.add(stone, rbox(.8, 2.4, .8, .04), at(2.3, 4.6, -.7), 1.1).add(bag.paint('#b5583a', .8), cyl(.16, .13, .4, 16), at(2.3, 5.95, -.7)); k.add(stone, rbox(1.5, .16, .8, .03), at(-1.48, .10, 2.95), 1.1);
+  const g = await gabled(bag, { w: 7.4, d: 5, wall: 2.75, rise: 2.1, eave: .55, planks, trim: white, roof, roofUv: 1.2, door: bag.paint('#1f9c95', .5), shutter: bag.paint('#1f9c95', .5), floor: .3, stone, porch: false, board: .185 });
+  const k = new Kit(bag), soft = new Kit(bag), leaf = bag.paint('#4d8a2f', .8), blooms = [bag.paint('#ff5fa0', .7), bag.paint('#ffffff', .7), bag.paint('#ffc61a', .7), bag.paint('#e5295f', .7)];
+  k.add(stone, rbox(.8, 2.4, .8, .04), at(2.3, 4.6, -.7), 1.1).add(bag.paint('#b5583a', .8), cyl(.16, .13, .4, 16), at(2.3, 5.95, -.7));
   // window box, and a bed of flowers along the front
-  k.add(white, rbox(1.15, .18, .22, .02), at(1.63, 1.12, 2.68)); for (let i = 0; i < 60; i++) k.add(i % 2 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(.03 + r() * .035, 1), at(1.1 + r() * 1.06, 1.22 + r() * .14, 2.60 + r() * .18));
-  for (let i = 0; i < 150; i++) { const x = i % 3 ? -.5 + r() * 4.1 : -3.6 + r() * 1.3; k.add(i % 5 < 3 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(i % 5 < 3 ? .09 + r() * .09 : .045 + r() * .04, 1), at(x, .08 + r() * .42, 2.68 + r() * .5)); }
-  g.add(k.build('extras')); return { group: g, hx: 3.8, hz: 2.7, h: 5 };
+  k.add(white, rbox(1.15, .18, .22, .02), at(1.63, 1.12, 2.68)); for (let i = 0; i < 60; i++) soft.add(i % 2 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(.03 + r() * .035, 1), at(1.1 + r() * 1.06, 1.22 + r() * .14, 2.60 + r() * .18));
+  for (let i = 0; i < 150; i++) { const x = i % 3 ? -.5 + r() * 4.1 : -3.6 + r() * 1.3; soft.add(i % 5 < 3 ? leaf : blooms[i % 4]!, new THREE.IcosahedronGeometry(i % 5 < 3 ? .09 + r() * .09 : .045 + r() * .04, 1), at(x, .08 + r() * .42, 5.0 + r() * .5)); }
+  // the veranda: floor, posts, rail, a low roof, two chairs and hanging baskets
+  { const wood = await bag.pbr('weathered_planks', { tint: '#ffe9c9', gain: 5.2 }), D = 2.3, z0 = 2.55, zp = z0 + D - .12, y0 = .3; for (let i = 0; i < 14; i++) k.add(wood, rbox(7.6, .05, D / 14 - .012, .008), at(0, y0, z0 + (i + .5) * D / 14), 1.4, 'x'); k.add(stone, rbox(7.5, .5, D - .1, .02), at(0, .02, z0 + D / 2 - .05), 1.1); k.add(stone, rbox(1.7, .16, .5, .02), at(-1.48, .08, z0 + D + .24), 1.1);
+    for (const x of [-3.65, -2.5, -.45, 1.6, 3.65]) k.add(white, rbox(.13, 2.35, .13, .015), at(x, y0 + 1.17, zp)); k.add(white, rbox(7.7, .18, .12, .015), at(0, y0 + 2.36, zp)); for (const [a, b] of [[-3.65, -2.5], [-.45, 1.6], [1.6, 3.65]] as const) { for (const h of [.35, .9]) k.add(white, rbox(b - a, .06, .06, .01), at((a + b) / 2, y0 + h, zp)); for (let x = a + .2; x < b - .1; x += .2) k.add(white, new THREE.BoxGeometry(.035, .55, .035), at(x, y0 + .62, zp)); }
+    const rise = .42, L = Math.hypot(D + .75, rise); k.add(roof, uvBox(new THREE.BoxGeometry(8.2, .06, L), 1.2, 'z'), at(0, y0 + 2.70, z0 + (D + .5) / 2 - .06, 0, Math.asin(rise / L)));
+    const seat = bag.paint('#ffb52e', .7); for (const x of [.5, 2.4]) { k.add(white, rbox(.62, .07, .56, .02), at(x, y0 + .42, z0 + .95)); soft.add(seat, rbox(.54, .09, .5, .03), at(x, y0 + .49, z0 + .97)); k.add(white, rbox(.62, .72, .06, .02), at(x, y0 + .8, z0 + .68, 0, -.18)); for (const s of [-1, 1]) for (const q of [-1, 1]) k.add(white, new THREE.BoxGeometry(.05, .42, .05), at(x + s * .27, y0 + .21, z0 + .95 + q * .23)); }
+    for (const x of [-1.48, .57, 2.62]) { soft.add(leaf, new THREE.IcosahedronGeometry(.24, 1).scale(1, .75, 1), at(x, y0 + 1.86, zp)); for (let i = 0; i < 12; i++) soft.add(blooms[i % 4]!, new THREE.IcosahedronGeometry(.06, 0), at(x + Math.cos(i * 2.4) * .23, y0 + 1.86 + (i % 3 - 1) * .1, zp + Math.sin(i * 2.4) * .23)); } }
+  g.add(k.build('extras'), soft.build('blooms', false)); g.children.forEach(c => c.position.z -= 1.15); const all = new THREE.Group(); all.name = 'house'; all.add(g); return { group: all, hx: 3.95, hz: 3.75, h: 5 };
 }
 export async function alpineHut(bag: Bag): Promise<Building> {
   const [planks, trim, roof, stone] = await Promise.all([bag.pbr('weathered_planks', { tint: '#d8a878' }), bag.pbr('rough_wood', { tint: '#c49a70' }), bag.pbr('wood_planks', { tint: '#9a8f86' }), bag.pbr('concrete_pavement', { tint: '#c9c6c0', bump: 1.6 })]);

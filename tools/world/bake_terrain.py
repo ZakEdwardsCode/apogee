@@ -61,9 +61,15 @@ def highland(X, Z, d):
 # the garden itself (see src/world/garden.ts): fence line, paths, and the planting beds that follow the fence
 FENCE = [(0, -39), (-16, -37.5), (-31, -31), (-36, -20), (-37, -2), (-36.5, 34), (-32, 45), (-16, 49.5), (8, 51), (24, 48.5), (34, 41), (33.5, 20), (36.5, 0), (36, -28), (22, -36)]
 GATES = [(0, -39, 4), (-36.8, 8, 3.5), (36.7, -2, 3.5), (-12, 50, 3)]
-PATHS = [[(-12, 50), (-12.6, 40), (-13.4, 31), (-12.8, 22), (-14.4, 14.6)], [(-12.8, 24), (-4, 26.6), (6, 25.4), (14, 22.5), (18.8, 15), (18.6, 5), (12.6, -1.6), (10.4, -11), (10.6, -23), (7, -33), (0, -40), (3, -56), (20, -74), (38, -92), (40, -108)], [(-14.4, 14.6), (-24, 14.8), (-30, 9.6), (-37, 8), (-62, 14)], [(18.7, 9), (27, 5), (31, -1), (37, -2), (66, 6)]]
+PATHS = [[(-12, 50), (-12.6, 40), (-13.4, 31), (-12.8, 22), (-14.4, 14.6)], [(-12.8, 24), (-4, 26.6), (6, 25.4), (14, 22.5), (18.8, 15), (18.6, 5), (13, -1.6), (6.4, -9), (7, -15), (10.2, -22), (7, -33), (0, -40), (3, -56), (20, -74), (38, -92), (40, -108)], [(-14.4, 14.6), (-20, 17.4), (-28, 16), (-33, 10.6), (-37, 8), (-62, 14)], [(18.7, 9), (27, 5), (31, -1), (37, -2), (66, 6)]]
 LOOK = (-12, 62.5, 4.6, 3.); POND = (25, 37.4, 5.4, 4.6)
-ISLES = [(-26.5, 26, 3.6), (-25, -9, 3.0), (26.5, 14, 3.0), (-3, 44.5, 3.4), (22, -27.5, 2.6)]
+ISLES = [(-19.5, 32.5, 3.6, .9), (15.6, 30.6, 3, .75), (-7.4, 17.4, 2.4, .55), (-26, -2.4, 3, .7), (24.6, 14, 3.2, .85), (20.5, -4.4, 2.5, .6), (-19.5, -23, 3, .6), (8.6, 42.6, 2.2, .5)]   # x, z, radius, height
+def raised(X, Z):
+    """metres behind the front of a retaining wall (negative on the lawn): a terrace all round inside the fence, and a planted bank across the garden with a wide way through to the launch lawn"""
+    f = -poly_dist(X, Z, FENCE); pd = np.minimum.reduce([seg_dist(X, Z, q) for q in PATHS]); gt = np.minimum.reduce([np.hypot(X-x, Z-z)-r for x, z, r in GATES])
+    a = np.where(Z < -24, 4.6, 6.4)-f+.5*np.sin(X*.33+Z*.27); b = np.minimum(1.8-np.abs(Z+11.2), np.maximum(-4.4-X, X-10.2)); a = np.maximum(a, b)
+    return np.where(f > -3, np.minimum.reduce([a, pd-1.7, gt-.6, (np.hypot((X-POND[0])/POND[2], (Z-POND[1])/POND[3])-1.25)*5]), -9.)
+TERRACE = 1.15
 def coast():
     hs = [None]*5; aux = [None]*5
     # far volcanic islands: carved at 50 m, refined at 12 m
@@ -104,6 +110,12 @@ def coast():
         h = np.where((stk == 0), np.maximum(h, np.minimum(h, SEA)), h)
         if l <= 1: h = pads(h, X, Z, [(0, -25, 26, 45, 0.), (0, 30, 40, 45, 0.05), (-205, 60, 18, 40, .35), (235, 95, 18, 40, .6)])
         h = np.where(d > 0, h+up_, h)
+        if l == 0:   # garden: mounded beds, soft rolls in the lawn, the raised terrace
+            f0 = -poly_dist(X, Z, FENCE); ra = raised(X, Z); keep = np.minimum.reduce([np.hypot(X-x, Z-z)-r for x, z, r in ((0, -25, 11), (0, 34, 7), (8.5, 14, 3), (-22.5, 8, 7), (-8.4, 7.5, 3.5), (0, 4, 7))]+[seg_dist(X, Z, q)-1 for q in PATHS])
+            roll = .75*ss(0, 5, keep)*ss(0, 2, f0)*np.clip(.55+fbm(X, Z, 15, 2, s=91)*1.7, 0, 1.3); h = h+roll*ss(0, -2, ra)
+            for x, z, r_, H_ in ISLES: h = h+H_*(1-ss(.25, 1.08, np.hypot(X-x, Z-z)/r_))
+            h = np.where(f0 > -3, mix(h, TERRACE+.35*ss(2, 6, ra), ss(.25, 1.25, ra)), h)
+            berm = 3.0*ss(1, 5, -f0)*ss(15, 9, -f0)*ss(-31, -36, Z)*ss(2.5, 5, np.minimum.reduce([seg_dist(X, Z, q) for q in PATHS])); h = np.where(d > 0, h+berm, h)
         if l == 0:   # lookout terrace with its steps, and the pond bowl
             q = np.hypot(X-LOOK[0], Z-LOOK[1])/LOOK[2]; h = mix(h, LOOK[3], 1-ss(.95, 1.3, q)); st = (np.abs(X-LOOK[0]) < 2.2) & (Z > 49) & (Z < LOOK[1]-3); h = np.where(st, np.clip((Z-51.2)/6.6, 0, 1)*LOOK[3]-.16*(Z > 50.6), h)
             q = np.hypot((X-POND[0])/POND[2], (Z-POND[1])/POND[3]); h = np.where(q < 1.3, mix(np.minimum(h, .05), -.95, 1-ss(.45, 1.02, q)), h)
@@ -131,8 +143,8 @@ def coast():
         col = lay(col, r, rock); col = lay(col, '#8a7a4e', cor*.75); col = lay(col, '#5f8a74', deep*.6)
         if l <= 1:   # the lawn, its beds and its paths
             f = poly_dist(X, Z, FENCE); lawn = ss(.4, -.6, f)*gr; st = ss(.35, .65, np.sin(X*2*math.pi/7.)*.5+.5); col = lay(col, '#7fae38', lawn*.8); col = lay(col, '#6b9a31', lawn*st*.35)
-            gate = np.minimum.reduce([np.hypot(X-x, Z-z)-r for x, z, r in GATES]); wid = 4.3+1.4*np.sin(X*.31+Z*.23)+.8*np.sin(X*.13-Z*.41+2)
-            bed = ss(.9, -.9, -f-wid)*ss(.8, -.2, f)*ss(0, 1.6, gate)*(Z > -30.); bed = np.maximum(bed, ss(.9, -.9, -f-1.4)*ss(.8, -.2, f)*ss(0, 1.6, gate)); bed = np.maximum(bed, np.max([ss(r+.7, r-.7, np.hypot(X-x, Z-z)) for x, z, r in ISLES], 0))
+            gate = np.minimum.reduce([np.hypot(X-x, Z-z)-r for x, z, r in GATES]); ra = raised(X, Z)
+            bed = np.maximum(ss(-.1, .5, ra)*ss(.8, -.2, f), np.max([ss(r+.3, r-.5, np.hypot(X-x, Z-z)) for x, z, r, _ in ISLES], 0))
             pd = np.minimum.reduce([seg_dist(X, Z, q) for q in PATHS]); pth = ss(1.7, .5, pd)*ss(-3.3, -2.4, h); pth *= (l == 0); pnd = ss(1.12, .98, np.hypot((X-POND[0])/POND[2], (Z-POND[1])/POND[3]))*(l == 0); bank = ss(16, 9, f)*ss(.2, 1.2, f)*(np.hypot(X, Z-8) < 90); rock = rock*(1-bank); col = lay(col, '#3b6a22', bank*.9); gr = np.maximum(gr, bank); bed *= (l == 0)*ss(1.2, 2.2, pd); trk = ss(3., .8, np.minimum(seg_dist(X, Z, TRACKS[0]), seg_dist(X, Z, TRACKS[1])))*ss(0, 3, f)*.75
             col = lay(col, lay(lay(np.zeros_like(col), '#43341f', 1), '#35491c', ss(-.25, .35, n2)*.75), bed*.95); col = lay(col, '#dcc59a', np.maximum(pth*.95, trk*.8)); col = lay(col, '#6e6a50', pnd); gr = gr*(1-np.maximum.reduce([bed, pth, trk*.8, pnd]))
         gr = gr*(1-rock); return col, [gr, rock, np.clip(cor*.8, 0, 1)*(1-rock)]
