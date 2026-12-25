@@ -92,7 +92,7 @@ export async function garden(o: Plot): Promise<void> {
   sow(3200, 5.4, 1.2, (f, _, x, z) => top(x, z) > 1.6 && (f < 4.6 || cross(z)) && clearOf(x, z), (x, z) => lists.tfern.push(item(x, z, .95 + r() * .45, r() * 6.3, (r() * 9) | 0, .02)));
   sow(3200, 3.9, 1.2, (f, _, x, z) => top(x, z) > 1.4 && (f < 5 || cross(z)) && clearOf(x, z), (x, z) => lists.banana.push(item(x, z, 1.05 + r() * .5, r() * 6.3, (r() * 9) | 0, .02)));
   sow(3000, 3.6, 1, (_, b, x, z) => top(x, z) > 1.2 && b > .8 && clearOf(x, z), (x, z) => { const s = 1.15 + r() * .8; lists.shrub.push(item(x, z, s, r() * 6.3, 0, .02)); });
-  sow(9000, 1.6, 1.2, (_, b) => b > .7, (x, z) => lists.big.push(item(x, z, 1.7 + r() * .9, r() * 6.3, (r() * 9) | 0, .01)));
+  sow(9000, 1.6, 1.2, (_, b, x, z) => b > .7 && (raised(x, z) < 0 || raised(x, z) > 1.5), (x, z) => lists.big.push(item(x, z, 1.7 + r() * .9, r() * 6.3, (r() * 9) | 0, .01)));
   sow(9000, 1.0, .85, (_, b) => b > .6, (x, z) => lists.round.push(item(x, z, 1.9 + r() * 1.0, r() * 6.3, (r() * 9) | 0, .01))); sow(6000, .95, .8, (_, b) => b > .5, (x, z) => lists.fern.push(item(x, z, .8 + r() * .5, r() * 6.3, (r() * 9) | 0, .02)));
   for (const l of [lists.banana, lists.tfern, lists.shrub]) for (const t of l) drum(t.x, t.z, .16 * t.s, 1.6);
   // more of the same on the banks outside, so the fence stands in front of green
@@ -128,7 +128,7 @@ export async function garden(o: Plot): Promise<void> {
     for (let i = 0; i < 10; i++) p(new THREE.BoxGeometry(3.6, .13, .06), at(0, 2.74, -2.7 + i * .6), 'x'); for (const [a, d, s] of [[-1.45, -2, .95], [1.45, 1.6, 1.05], [-1.3, 1.5, .85], [.4, -.6, .8]] as const) { v.set(a, 0, d).applyMatrix4(M); vines.push(item(v.x, v.z, s, ry + 1.57, 0, 0, G(cx, cz) + 2.25, .8)); } }
 
   // -- a potting shed in the corner, with its pots and can
-  await shed(o, k, plank, -29.6, 38.6, 2.35); sc.add(vine, vines, [14, 420], 1.4, S); sc.add(tfern, lists.tfern, [10, 420], 2.4, S); sc.add(banana, lists.banana, [8, 420], 2.6, { cast: 1 }); sc.add(shrub, lists.shrub, [2.6, 26], 1.6, S); sc.add(big, lists.big, [2.2, 15], .7, S); sc.add(round, lists.round, [1.7, 11], .5, S); sc.add(fern, lists.fern, [3, 22], .8, S);
+  await shed(o, k, plank, -29.6, 38.6, 2.35); sc.add(vine, vines, [14, 420], 1.4, S); sc.add(tfern, lists.tfern, [10, 420], 2.4, S); sc.add(banana, lists.banana, [8, 420], 2.6, { cast: 1 }); sc.add(shrub, lists.shrub, [2, 20], 1.6, S); sc.add(big, lists.big, [1.3, 13], .7, S); sc.add(round, lists.round, [1.7, 11], .5, S); sc.add(fern, lists.fern, [3, 22], .8, S);
   const g = k.build('garden'); g.add(flat.build('soil', false)); furniture.add(g);
 }
 /** small rounded stones that share the boulder's scan */

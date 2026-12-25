@@ -42,6 +42,7 @@ export function keepLeaves(t: THREE.Texture, cut = .38): void {
 }
 /** the scans are darker than the painted, sunlit things they stand for */
 const GAIN: Record<string, number> = { weathered_planks: 3, rough_wood: 2.1, wood_planks: 1.7, concrete_floor_worn_001: 5.2, concrete_pavement: 1.5, tree_bark_03: 1.4, corrugated_iron_02: 2.6 };
+export interface ModelOpt { leaf?: LeafOpt; tint?: THREE.ColorRepresentation; rough?: number; norm?: boolean; gain?: number; grey?: number }
 export class Bag {
   private things: { dispose(): void }[] = []; private gl = new GLTFLoader().setMeshoptDecoder(MeshoptDecoder); private tl = new THREE.TextureLoader(); private mats = new Map<string, THREE.MeshStandardMaterial>(); private pics = new Map<string, Promise<THREE.Texture>>();
   constructor(readonly sh: Shared) {}
@@ -53,7 +54,10 @@ export class Bag {
   private async read(path: string, srgb: boolean, repeat: boolean): Promise<THREE.Texture> {
     const t = await this.tl.loadAsync(ASSETS + path); t.colorSpace = srgb ? THREE.SRGBColorSpace : THREE.NoColorSpace; t.anisotropy = 8; if (repeat) t.wrapS = t.wrapT = THREE.RepeatWrapping; return this.own(t);
   }
-  async model(id: string, o: { leaf?: LeafOpt; tint?: THREE.ColorRepresentation; rough?: number; norm?: boolean; gain?: number; grey?: number } = {}): Promise<Model> {
+  /** the same model asked for twice is one set of pictures and one material, so its copies can be drawn together */
+  model(id: string, o: ModelOpt = {}): Promise<Model> { const k = id + JSON.stringify(o); let m = this.models.get(k); if (!m) this.models.set(k, m = this.load(id, o)); return m; }
+  private models = new Map<string, Promise<Model>>();
+  private async load(id: string, o: ModelOpt): Promise<Model> {
     const g = await this.gl.loadAsync(`${ASSETS}models/${id}.glb`), out: Model = [], done = new Set<THREE.Material>(); g.scene.updateMatrixWorld(true);
     g.scene.traverse(n => { const m = n as THREE.Mesh; if (!m.isMesh) return; let p: THREE.Object3D | null = m, k: RegExpMatchArray | null = null; while (p && !(k = p.name.match(/^v(\d+)_l(\d)/))) p = p.parent; if (!k) return;
       const geo = this.own(toFloat(m.geometry)); geo.applyMatrix4(m.matrixWorld); if (!geo.attributes.normal) geo.computeVertexNormals(); const mat = m.material as THREE.MeshStandardMaterial;
