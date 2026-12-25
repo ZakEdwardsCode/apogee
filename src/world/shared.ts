@@ -21,6 +21,7 @@ export class Shared {
       wH: { value: this.heightTex }, wN: { value: this.normalTex }, wS: { value: this.shadowTex }, wD: { value: d }, wHalf: { value: hf.meta.half }, wPads: { value: pads },
       wR: { value: SITES[site].radius }, wCam: { value: new THREE.Vector3() }, wT: { value: 0 }, wWind: { value: new THREE.Vector3(0, 0, 3) },     // xz direction it blows TOWARDS, z = speed
       wPlayer: { value: new THREE.Vector3(1e6, 0, 0) }, wBlast: { value: new THREE.Vector4(1e6, 0, 1e6, 0) }, wSlab: { value: Array.from({ length: 16 }, () => new THREE.Vector4(1e7, 1e7, 0, 0)) }, wScorch: { value: Array.from({ length: 4 }, () => new THREE.Vector4(1e6, 1e6, 1, 0)) },
+      ...(CONSOLE ? { wTouch: { value: null }, wTouchOn: { value: 0 } } : {}),   // where things meet the ground (contact.ts), and how many times it has been worked out
     };
   }
   private busy = false; private want: THREE.Vector3 | null = null; private done = new THREE.Vector3(9, 9, 9);
@@ -67,8 +68,37 @@ export function patch(m: THREE.Material, key: string, uniforms: Record<string, T
   const k0 = pk(); m.customProgramCacheKey = () => k0 + '|' + key;
 }
 export function sunPatch(s: Shader, litExpr: string): void { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `float wLit = ${litExpr};\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= wLit; reflectedLight.directSpecular *= wLit;`); }
-/** the console's lawn: without the photograph's dark gaps the same green reads paler, so ground and blades are both deepened by this */
-export const LAWN = 'vec3(0.74, 0.80, 0.66)';
+/** the fine contact map covers this square of ground, the coarse one everything within FAR metres */
+export const NEAR = { x: 0, z: 0, h: 64 }, FAR = 288;
+/** which ground layer is lawn, how strong the relief noise is there, and whether anybody mows it */
+const LAWNS: Partial<Record<SiteId, { w: string; k: number; mown: boolean }>> = { coast: { w: 'W.y', k: 20, mown: true }, alpine: { w: 'W.x', k: 10, mown: false } };
+/**
+ * Console: everything that colours the ground broadly, shared by the ground and by what grows on it so that a blade always starts in the colour it stands in.
+ * Nothing here is finer than a metre or two, and what a far pixel could no longer hold fades out first, so none of it can shimmer.
+ */
+export const TONE_GLSL = (site: SiteId): string => { const L = LAWNS[site]; return /* glsl */ `
+uniform highp sampler2D wTouch; uniform float wTouchOn;
+float wFoot(highp vec3 P) { float D = distance(P, wCam); return D * D * 0.0011 / max(wCam.y - P.y, 0.6); }   // how much ground one pixel covers, lengthways
+vec3 wTouched(highp vec2 p, float lod) {
+  if (wTouchOn < 0.5 || max(abs(p.x), abs(p.y)) > ${FAR - 4}.0) return vec3(1.0); highp vec2 q = p - vec2(${NEAR.x.toFixed(1)}, ${NEAR.z.toFixed(1)}); bool fine = max(abs(q.x), abs(q.y)) < ${NEAR.h - 2}.0;
+  vec2 t = textureLod(wTouch, fine ? vec2(q.x / ${NEAR.h * 4}.0 + 0.25, q.y / ${NEAR.h * 2}.0 + 0.5) : vec2(p.x / ${FAR * 4}.0 + 0.75, p.y / ${FAR * 2}.0 + 0.5), fine ? lod : max(lod - 2.0, 0.0)).rg;
+  return mix(vec3(1.0), vec3(0.24, 0.29, 0.30), 1.0 - (1.0 - 0.72 * t.r) * (1.0 - 0.70 * t.g)); }
+float wFeet(highp vec3 P) { float h = max(wPlayer.y - P.y, 0.0), r = 0.40 + 0.35 * h; vec2 d = P.xz - wPlayer.xz; return 1.0 - 0.58 * exp(-dot(d, d) / (r * r)) * exp(-h * 1.5); }
+${L ? `// clover, dry patches, a lift on the banks that face the light. n = how the ground leans
+vec3 wLawn(highp vec2 p, vec2 n, vec4 W, float foot) {
+  float gr = smoothstep(0.3, 0.8, ${L.w}); if (gr <= 0.0) return vec3(1.0);
+  float a = textureLod(wD, p / 47.0 + 0.31, 3.5).x * ${L.k}.0, b = textureLod(wD, p.yx / 151.0 + 0.77, 3.5).x * ${L.k}.0, c = textureLod(wD, p / 487.0 + 0.6, 3.5).x * ${L.k}.0;
+  vec3 t = vec3(0.74, 0.80, 0.66);   // without the photograph's dark gaps the same green reads paler: this deepens it again
+  t *= mix(vec3(1.0), c > 0.0 ? vec3(1.14, 1.06, 0.90) : vec3(0.80, 0.89, 0.90), min(abs(c) * 1.6, 1.0));
+  t *= mix(vec3(1.0), vec3(1.30, 1.12, 0.84), smoothstep(0.10, 0.62, b + a * 0.25) * 0.75 * smoothstep(12.0, 4.0, foot));
+  t *= mix(vec3(1.0), vec3(0.74, 0.90, 0.92), smoothstep(0.12, 0.50, a - b * 0.5) * 0.70 * smoothstep(5.0, 1.5, foot));
+  t *= 1.0 + clamp((n.y - n.x) * 1.4, -0.16, 0.16);
+  return mix(vec3(1.0), t, gr); }` : 'vec3 wLawn(highp vec2 p, vec2 n, vec4 W, float foot) { return vec3(1.0); }'}
+${L?.mown ? `// the mower goes up and down towards the pad, and each pass lays the grass the other way
+vec3 wMown(highp vec3 P, vec4 W) { float kept = (1.0 - wPadK(P.xz)) * smoothstep(0.3, 0.8, ${L.w}); if (kept <= 0.0) return vec3(1.0);
+  float D = distance(P, wCam), foot = D * 0.0011 * (1.0 + abs(P.x - wCam.x) / max(wCam.y - P.y, 0.6)); float s = smoothstep(-0.45, 0.45, sin(P.x * ${(Math.PI / 1.9).toFixed(4)})) * 2.0 - 1.0;
+  return 1.0 + s * kept * smoothstep(1.3, 0.4, foot) * vec3(0.105, 0.085, 0.060); }` : 'vec3 wMown(highp vec3 P, vec4 W) { return vec3(1.0); }'}
+`; };
 /** Console: scattered things melt in and out over a tenth of their distance, through the chip's own edge smoothing. aLod = where this shape takes over, where it hands on (0 = never). */
 export const MELT = 0.07;
 const FADE_V = /* glsl */ `

@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import type { FrameCtx, IEnvironment, Quality } from '@/core/contracts';
 import { LEVELS, N } from './heightfield';
 import { CONSOLE } from '@/render/console';
-import { HEIGHT_GLSL, LAWN, patch, sunPatch, type Shared } from './shared';
+import { HEIGHT_GLSL, TONE_GLSL, patch, sunPatch, type Shared } from './shared';
 
 export interface GroundLook {
   layers: [string, string, string, string];      // layer 0 fills whatever 1..3 leave
@@ -13,7 +13,7 @@ export interface GroundLook {
   far: [number, number, number, number];         // how much of the pattern survives in the enlarged far copies
   sea?: number; tint?: [number, number, number]; cliff: number;    // index of the layer mapped on the walls
 }
-const CELLS: Record<Quality, number> = { low: 16, medium: 20, high: CONSOLE ? 24 : 28, ultra: 40 };
+const CELLS: Record<Quality, number> = { low: 16, medium: 20, high: CONSOLE ? 22 : 28, ultra: 40 };
 const S0 = 0.25, REACH = 195000;
 
 export class Terrain {
@@ -49,7 +49,7 @@ export class Terrain {
           highp vec2 xz = aNode.xy + position.xz * aNode.z;
           { highp float d = length(vec3(xz - wCam.xz, uAlt)); float k = clamp((d / (uRange * aNode.z) - 0.74) / 0.24, 0.0, 1.0); xz -= fract(position.xz * 0.5) * 2.0 * aNode.z * k; }
           highp vec3 transformed = vec3(xz.x, wGround(xz), xz.y); vP = transformed; vPad = wPadK(xz); transformed.y -= wCurve(xz);`);
-      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEIGHT_GLSL}\n${GROUND_GLSL(L.cliff, lawn)}`)
+      s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\n${HEIGHT_GLSL}\n${CONSOLE ? TONE_GLSL(this.sh.site) : ''}\n${GROUND_GLSL(L.cliff, lawn)}`)
         .replace('#include <map_fragment>', '#include <map_fragment>\n Ground gd = ground(vP); diffuseColor.rgb = gd.c;')
         .replace('#include <roughnessmap_fragment>', 'float roughnessFactor = gd.r;')
         .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(mat3(viewMatrix) * gd.n); vec3 nonPerturbedNormal = normal;').replace('#include <normal_fragment_maps>', '')
@@ -132,8 +132,8 @@ Ground ground(highp vec3 P) {
   c /= t; n /= t; r /= t; hh /= t;${CONSOLE ? ' float off = smoothstep(8.0, 60.0, dist); c = mix(c, vec3(1.0), off * 0.45); n *= 1.0 - off * 0.6; hh = mix(hh, 0.6, off * 0.7);' : ''}
   g.c = macro * clamp(c, 0.0, 2.6); g.n = normalize(N + n); g.cav = mix(0.72, 1.0, smoothstep(0.05, 0.5, hh)); g.ao = sh.b * mix(0.55, 1.0, smoothstep(0.0, 0.6, hh)); g.lit = sh.r;
   g.c *= 1.0 + clamp(det2.x * 1.4 + det.x * 0.7 * near, -0.10, 0.10);
-  ${lawn >= 0 ? `{ float gr = ${['1.0 - sp.r - sp.g - sp.b', 'sp.r', 'sp.g', 'sp.b'][lawn]}; gr = smoothstep(0.3, 0.8, gr); g.cav = mix(g.cav, 1.0, gr * 0.8); g.ao = mix(g.ao, sh.b, gr * 0.8);
-    float sweep = clamp(det2.x * 9.0 + det.x * 2.5 * near, -1.0, 1.0); g.c *= mix(vec3(1.0), ${LAWN}, gr) * mix(vec3(1.0), sweep > 0.0 ? mix(vec3(1.0), vec3(1.20, 1.09, 0.88), sweep) : mix(vec3(1.0), vec3(0.74, 0.86, 0.88), -sweep), gr); }` : ''}
+  ${lawn >= 0 ? `{ float gr = ${['1.0 - sp.r - sp.g - sp.b', 'sp.r', 'sp.g', 'sp.b'][lawn]}; gr = smoothstep(0.3, 0.8, gr); g.cav = mix(g.cav, 1.0, gr * 0.8); g.ao = mix(g.ao, sh.b, gr * 0.8); }` : ''}
+  ${CONSOLE ? `{ float foot = wFoot(P); g.c *= wLawn(p, nn, vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp), foot) * wMown(P, vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp)) * wTouched(p, clamp(log2(dist * 0.02), 0.0, 5.0)) * wFeet(P); }` : ''}
   ${''}if (P.y < uSea + 1.3) {   // wet sand, then the bed with moving light on it
     float line = uSea + 0.22 + 0.16 * sin(wT * 0.55 + p.x * 0.045 + p.y * 0.03) + det.x * 2.0; float wet = 1.0 - smoothstep(line, line + 0.55, P.y); g.c *= mix(1.0, 0.60, wet); r = mix(r, 0.16 + hh * 0.2, wet * 0.9); g.n = normalize(mix(g.n, N0, wet * 0.6));
     float dp = uSea - P.y; if (dp > 0.0) { highp vec2 q = p * 0.55; float a = 0.0; for (int i = 0; i < 3; i++) { q += vec2(sin(q.y * 1.3 + wT * 0.9), cos(q.x * 1.1 - wT * 0.7)) * 0.6; a += abs(sin(q.x) + cos(q.y)); q = mat2(0.8, -0.6, 0.6, 0.8) * q * 1.35; } g.c *= 1.0 + (exp(-abs(a - 1.6) * 2.4) * 1.5 - 0.3) * smoothstep(0.0, 0.5, dp) * exp(-dp * 0.3) * smoothstep(140.0, 30.0, dist); r = 0.9; }

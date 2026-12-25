@@ -24,6 +24,10 @@ export class Scatter {
   }
   /** leaves some plants and rocks out, to make room for buildings */
   hide(f: ((x: number, z: number) => boolean) | null): void { for (const k of this.kinds) k.gone = f ? Uint8Array.from(k.items, t => f(t.x, t.z) ? 1 : 0) : null; this.q = ''; }
+  /** everything within `r` metres of the middle, in one middling shape, for the contact shade */
+  standing(r: number): THREE.InstancedMesh[] {
+    return this.kinds.flatMap(k => k.meshes.flatMap((v, vi) => { const at = k.items.flatMap((t, i) => k.var[i] === vi && !k.gone?.[i] && Math.abs(t.x) < r && Math.abs(t.z) < r ? [i] : []); if (!at.length) return []; return v[Math.min(1, v.length - 1)]!.map(p => { const m = new THREE.InstancedMesh(p.geometry, p.material, at.length); at.forEach((i, j) => (m.instanceMatrix.array as Float32Array).set(k.pack.subarray(i * 16, i * 16 + 16), j * 16)); return m; }); }));
+  }
   update(cam: THREE.PerspectiveCamera, q: Quality): void {
     const d = cam.getWorldDirection(this.tmp); if (q === this.q && cam.fov === this.fov && cam.position.distanceToSquared(this.pos) < 2.2 && d.dot(this.dir) > .9945) return; this.q = q; this.fov = cam.fov; this.pos.copy(cam.position); this.dir.copy(d);
     this.fr.setFromProjectionMatrix(this.pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const zoom = Math.max(1, 50 / cam.fov);

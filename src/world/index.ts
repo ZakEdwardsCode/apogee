@@ -4,8 +4,9 @@ import { CONSOLE } from '@/render/console';
 import type { SiteId } from '@/core/types';
 import { Bag } from './assets';
 import { dress, type Spot } from './dress';
+import { Contact } from './contact';
 import { HeightField } from './heightfield';
-import { Shared } from './shared';
+import { FAR, Shared } from './shared';
 import { Terrain } from './terrain';
 import { SITE_WORLD } from './looks';
 import { Base, type BaseLook } from './base';
@@ -42,6 +43,7 @@ export async function loadWorld(site: SiteId, env: IEnvironment, onProgress: (k:
   const deck = (x: number, z: number) => { for (const k of d.decks) if (Math.abs(x - k.x) <= k.hx && Math.abs(z - k.z) <= k.hz) return k.y; return -1e9; };
   const heightAt = (x: number, z: number) => Math.max(hf.heightAt(x, z), water(x, z), deck(x, z));
   const sun = new THREE.Vector3(9, 9, 9), scorch = sh.u.wScorch!.value as THREE.Vector4[], wind = sh.u.wWind!.value as THREE.Vector3; let calm = 1, clock = 0, dead = false, slot = 0, first = true, speed = 3; const base = new Base(sh, bag, group, d, site);
+  const gl = (env as unknown as { renderer?: THREE.WebGLRenderer }).renderer, contact = CONSOLE && gl ? new Contact(gl, sh) : null, touch = () => { if (!contact || dead) return; const s = d.scatter.standing(FAR); contact.bake(group, s); s.forEach(m => m.dispose()); }; touch();
   const applyWind = () => { wind.z = speed * calm; };
   return {
     site, group, colliders: d.colliders, seaLevel: sea, spawn: { position: [0, heightAt(0, 40), 40], heading: 0 }, launchSpots: d.launchSpots, props: d.props, heightAt,
@@ -55,13 +57,13 @@ export async function loadWorld(site: SiteId, env: IEnvironment, onProgress: (k:
       const b = sh.u.wBlast!.value as THREE.Vector4; if (!p || strength <= 0) { b.w = 0; return; } const y = hf.heightAt(p.x, p.z), h = Math.max(0, p.y - y), k = strength * Math.exp(-h / 14); b.set(p.x, y, p.z, k); if (k < .15) return;
       let s = scorch.findIndex(q => q.w > 0 && Math.hypot(q.x - p.x, q.y - p.z) < 5); if (s < 0) { s = slot++ % 4; scorch[s]!.set(p.x, p.z, 2, 0); } const q = scorch[s]!; q.z = Math.min(5.5, Math.max(q.z, 1.6 + 3.2 * strength)); q.w = Math.min(.9, q.w + k * .012);
     },
-    setBase: look => dead ? Promise.resolve(false) : base.set(look),
+    setBase: look => dead ? Promise.resolve(false) : base.set(look).then(moved => { if (moved) touch(); return moved; }),
     clearMarks() { for (const q of scorch) q.w = 0; },
     update(ctx: FrameCtx, player: THREE.Vector3) {
       if (dead) return; clock += ctx.dt * (calm < 1 ? .5 : 1); sh.u.wT!.value = clock; ctx.camera.updateMatrixWorld(); (sh.u.wCam!.value as THREE.Vector3).copy(ctx.camera.position); (sh.u.wPlayer!.value as THREE.Vector3).copy(player);
       if (env.sunDirection.distanceToSquared(sun) > 1e-4) { sun.copy(env.sunDirection); void sh.sun(sun); }
       base.update(clock, ctx.dt, player); terrain.update(ctx); d.scatter.update(ctx.camera, ctx.quality); d.cover.update(ctx.camera, ctx.quality); for (const w of d.socks) w.update(clock, ctx.dt, wind.x, wind.y, wind.z / calm);
     },
-    dispose() { if (dead) return; dead = true; group.removeFromParent(); base.dispose(); d.scatter.dispose(); d.cover.dispose(); terrain.dispose(); bag.dispose(); sh.dispose(); hf.dispose(); },
+    dispose() { if (dead) return; dead = true; group.removeFromParent(); base.dispose(); d.scatter.dispose(); d.cover.dispose(); terrain.dispose(); contact?.dispose(); bag.dispose(); sh.dispose(); hf.dispose(); },
   };
 }
