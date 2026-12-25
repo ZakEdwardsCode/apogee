@@ -144,7 +144,13 @@ export class Game {
   private freeze(f: boolean): void { this.frozen = f; this.freezeAfter = 0; document.documentElement.classList.toggle('gx-still', f); }
   frame(dt: number): void {
     if (this.lostContext) return; this.time += dt; const c = this.ctx; c.dt = dt; c.time = this.time; c.quality = this.engine.quality; this.input.poll(dt); if (TV && this.phase === 'title' && !get().settings.reducedMotion) emit('look', { dx: dt * .045, dy: 0 });
-    if (this.stage === 'shop') this.shop?.update(c); else if (this.stage === 'site') this.site?.update(c); else return; this.engine.render(c);
+    if (this.stage === 'shop') this.shop?.update(c); else if (this.stage === 'site') this.site?.update(c); else return; if (TV) this.aside(dt); this.engine.render(c);
+  }
+  private side = 0;
+  /** on the title the figure stands to the right of the name, and eases back to the middle once you start */
+  private aside(dt: number): void {
+    const to = this.phase === 'title' ? 1 : 0; if (this.side === to) return; this.side = this.side === 0 && to === 1 ? 1 : this.side + (to - this.side) * (1 - Math.exp(-dt * 5)); if (Math.abs(this.side - to) < .002) this.side = to;
+    const cam = this.engine.camera; if (this.side === 0) cam.clearViewOffset(); else cam.setViewOffset(1600, 900, -400 * this.side, 0, 1600, 900);
   }
   start(): void { cancelAnimationFrame(this.raf); this.last = performance.now(); const f = (now: number): void => { this.raf = requestAnimationFrame(f); if (this.manual || document.hidden) { this.last = now; return; } const raw = (now - this.last) / 1000; this.last = now; if (this.frozen && this.freezeAfter-- <= 0) return; this.watch(raw); this.frame(Math.min(0.1, Math.max(0, raw))); }; this.raf = requestAnimationFrame(f); }
   /** far too slow even at the lowest resolution: step the tier down */

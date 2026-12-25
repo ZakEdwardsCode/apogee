@@ -16,7 +16,7 @@ export function XboxExtras(): ReactNode { useEffect(() => { document.documentEle
 /** walking about at home: any direction on the D-pad, or Menu, opens the hub */
 function HubDoor(): ReactNode {
   const open = (): void => { if (useShell.getState().cover !== 'clear') return; uiSound('open'); emit('go', { phase: 'site' }); };
-  usePad({ menu: open, up: open, down: open, left: open, right: open }); return <div className="tv-stroll"><Hints of={[['menu', 'Jobs and everything else']]} /></div>;
+  usePad({ menu: open, up: open, down: open, left: open, right: open }); return <div className="tv-stroll"><Hints of={[['menu', 'Menu']]} /></div>;
 }
 /** a phone screen with no Xbox version of its own can still be used with the D-pad */
 const Borrowed = ({ children }: { children: ReactNode }): ReactNode => <Layer on={{ b: () => emit('go', { phase: 'site' }) }}>{children}</Layer>;

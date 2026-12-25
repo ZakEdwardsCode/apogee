@@ -26,7 +26,7 @@ export function FieldTv(): ReactNode { return useGame((s) => s.fieldStep) === 's
 /** looking round the base: the hub has the Menu button here */
 function Stroll(): ReactNode {
   usePad({ a: () => emit('interact'), y: () => say('apogee:view'), r3: () => say('apogee:behind') });
-  return <div className="tf"><Compass /><div className="tf-foot is-light"><Hints of={[['ls', 'Walk'], ['rs', 'Look'], ['a', 'Jump'], ['y', 'Closer or further']]} /></div></div>;
+  return <div className="tf"><Compass /><div className="tf-foot is-brief"><Hints of={[['ls', 'Walk'], ['a', 'Jump']]} /></div></div>;
 }
 
 function Trip(): ReactNode {
@@ -47,14 +47,14 @@ function Trip(): ReactNode {
     <Steps step={step} /><Compass />
     {aiming ? <Aim menu={menu} view={view} undo={undo} /> : <>
       <div className={cx('tf-now', no && 'is-no')} key={now[1]} role="status">{now[0] && <Glyph b={now[0]} />}<b>{now[1]}</b>{now[2] && <span>{now[2]}</span>}</div>
-      <div className="tf-foot"><Hints of={[...(forMe && !e.busy ? [['x', forMe] as [Pic, string]] : e.busy ? [['x', 'Hurry it along'] as [Pic, string]] : []), ...(back && can ? [['b', back] as [Pic, string]] : []), ['rs', 'Look'], ['y', 'Closer or further'], ['menu', 'Pause']]} /></div></>}
+      <div className="tf-foot"><Hints of={[...(forMe && !e.busy ? [['x', forMe] as [Pic, string]] : e.busy ? [['x', 'Hurry it along'] as [Pic, string]] : []), ...(back && can ? [['b', back] as [Pic, string]] : [])]} /></div></>}
     {sheet}
   </div>;
 }
 
 function Steps({ step }: { step: FieldStep }): ReactNode {
   const i = Math.max(0, STEPS.findIndex((s) => s[0] === step)), [, title, help] = STEPS[i]!;
-  return <section className="tf-steps" aria-label="Launch steps"><ol>{STEPS.map((s, k) => <li key={s[0]} className={cx(k < i && 'is-done', k === i && 'is-now')} />)}</ol><h1>{title}</h1><p>{help}</p></section>;
+  return <section className="tf-steps" aria-label="Launch steps"><ol>{STEPS.map((s, k) => <li key={s[0]} className={cx(k < i && 'is-done', k === i && 'is-now')} />)}</ol><h1>{title}</h1><p key={title}>{help}</p></section>;
 }
 
 const POINTS = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'], WIDE = 420, PX = WIDE / 2.5; // pixels to a radian
@@ -83,6 +83,6 @@ function Aim({ menu, view, undo }: { menu: () => void; view: () => void; undo: (
       <ul><li><Glyph b="ls" /><span>Lean and turn it</span></li><li><Glyph b="dpad" /><span>Small nudges</span></li><li><Glyph b="lb" /><Glyph b="rb" /><span>Rail {fmt(l.railLength, 'length').text}</span></li></ul>
     </section>
     <div className="tf-now" role="status"><Glyph b="a" /><b>Lock it in place</b></div>
-    <div className="tf-foot"><Hints of={[...(air ? [['x', 'Lean into the wind'] as [Pic, string]] : []), ['y', 'Straight up'], ...(loaded ? [] : [['b', 'Pick it up again'] as [Pic, string]]), ['rs', 'Look'], ['view', 'The sums'], ['menu', 'Pause']]} /></div>
+    <div className="tf-foot"><Hints of={[...(air ? [['x', 'Lean into the wind'] as [Pic, string]] : []), ['y', 'Straight up'], ...(loaded ? [] : [['b', 'Pick it up again'] as [Pic, string]])]} /></div>
   </>;
 }

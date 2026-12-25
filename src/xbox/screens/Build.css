@@ -4,7 +4,7 @@
 .is-tv-app .bx-layer .is-lit { outline: 4px solid #fff; outline-offset: 0; box-shadow: 0 0 0 7px #ff5a1f; }
 .bx-layer { pointer-events: none; } .bx-layer .tv-hints { color: #fff; } .bx-layer .tv-g { background: #0a1224; box-shadow: 0 0 0 2px #ffffff40; } .bx-layer .tv-g.is-a { background: #2e8b2e; } .bx-layer .tv-g.is-b { background: #c8321f; } .bx-layer .tv-g.is-x { background: #1f62c8; } .bx-layer .tv-g.is-y { background: #b27a00; }
 .bx-layer h2 { font: 750 34px/1.1 var(--font); letter-spacing: -.01em; }
-.bx-foot { position: fixed; left: var(--tv-x); right: var(--tv-x); bottom: 12px; height: 36px; display: flex; align-items: center; } .bx-foot .tv-hints { gap: 24px; } .bx-foot .tv-hints span { font-size: 20px; text-shadow: 0 1px 3px #000c; white-space: nowrap; }
+.bx-foot { position: fixed; left: var(--tv-x); right: var(--tv-x); bottom: 12px; height: 36px; display: flex; align-items: center; } .bx-foot .tv-hints { gap: 20px; } .bx-foot .tv-hints span { font-size: 16px; text-shadow: 0 1px 3px #000c; white-space: nowrap; }
 .bx-mark { position: fixed !important; visibility: visible; opacity: 0; pointer-events: none; padding: 0 !important; margin: 0 !important; min-width: 0 !important; max-width: none !important; min-height: 0 !important; max-height: none !important; right: auto !important; bottom: auto !important; }
 
 /* ---- the shed ---- */

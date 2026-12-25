@@ -6,7 +6,7 @@
 /* header and footer */
 .xh-top { display: flex; align-items: center; gap: 16px; flex: none; height: 52px; } .xh-top nav { display: flex; gap: 26px; } .xh-top nav b { font-size: 24px; font-weight: 650; color: #b9c8e8; position: relative; transition: color .16s; } .xh-top nav b.is-on { color: #fff; } .xh-top nav b::after { content: ''; position: absolute; left: 0; right: 0; bottom: -9px; height: 5px; border-radius: 3px; background: #ff5a1f; transform: scaleX(0); transition: transform .2s cubic-bezier(.2,.8,.2,1); } .xh-top nav b.is-on::after { transform: none; }
 .xh-co { margin-left: auto; display: flex; align-items: center; gap: 20px; } .xh-co span { display: grid; white-space: nowrap; text-align: right; line-height: 1.15; } .xh-co span b { font-size: 21px; } .xh-co strong { font: 700 30px/1 'Rubik Variable', sans-serif; font-variant-numeric: tabular-nums; } .xh-co em { font-style: normal; font-weight: 700; display: flex; gap: 5px; align-items: center; } .xh-co em svg { color: #ffc61a; }
-.xh-foot { display: flex; justify-content: space-between; align-items: center; flex: none; margin-top: auto; padding-top: 12px; height: 44px; } .xh-foot .tv-hints span { font-size: 20px; }
+.xh-foot { display: flex; justify-content: space-between; align-items: center; flex: none; margin-top: auto; padding-top: 12px; height: 44px; } .xh-foot .tv-hints span { font-size: 16px; }
 .xh.is-over { background: #071330fa; } .xh.is-over .xh-top h1 { margin: 0; font-size: 44px; line-height: 1.1; }
 .xh-main { flex: 1; min-height: 0; padding-top: 15px; display: flex; } .xh-page { flex: 1; min-width: 0; display: flex; flex-direction: column; animation: xh-up .28s cubic-bezier(.2,.8,.2,1) both; }
 /* the thing you are looking at */

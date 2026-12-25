@@ -32,3 +32,13 @@
 .tf-sums { background: #0a143066; } .eq-card.tf-eq { position: absolute; left: 50%; top: var(--tv-y); bottom: var(--tv-y); width: 700px; max-height: none; transform: translateX(-50%); animation: none; color: #14213d; padding: 18px 26px; gap: 10px; } .tf-eq > header { padding: 0 !important; gap: 14px !important; justify-content: space-between; } .tf-eq h1 { font-size: 29px; flex: 1; text-align: center; } .tf-eq-body { flex: 1; min-height: 0; overflow: auto; scrollbar-width: none; padding: 6px; } .tf-eq :is(p, li, button, .eq-cap, .eq-say, .eq-gap) { font-size: 20px !important; } .tf-eq .eq-main { font-size: 27px; } .tf-eq .eq-live .eq-tex { font-size: 21px; } .tf-eq .eq-svg text { font-size: 16px; } .tf-eq .eq-svg { max-width: 560px; margin: auto; } .tf-eq .is-lit { outline-width: 3px; outline-color: #14213d; box-shadow: none; } .tf-eq .tv-hints { justify-content: center; }
 :root[data-reduced-motion] .tf * { animation: none !important; }
 :is(.tf):has(.tf-pause, .tf-sums) > :not(.tf-pause, .tf-sums) { opacity: 0; }
+
+/* ---------- quiet: small words straight on the picture, no boxes. Only what you need right now. ---------- */
+.tf { text-shadow: 0 1px 3px #0a1430e0, 0 0 10px #0a143080; }
+.tf .tv-hints { gap: 18px; } .tf .tv-hints span { font-size: 15px; font-weight: 500; gap: 6px; text-shadow: inherit; } .tf .tv-hints .tv-g { min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; border-radius: 10px; text-shadow: none; } .tf .tv-hints .tv-g svg { width: 13px; height: 13px; }
+.tf-foot { bottom: calc(var(--tv-y) - 10px); padding: 0; background: none; opacity: .78; }
+.tf-foot.is-brief { animation: tf-brief 7s ease-in forwards; } @keyframes tf-brief { 0%, 75% { opacity: .78; } to { opacity: 0; } }
+.tf-now:not(.is-chute) { bottom: calc(var(--tv-y) + 20px); padding: 0; gap: 9px; background: none; box-shadow: none; color: #fff; } .tf-now:not(.is-chute) b { font-size: 19px; font-weight: 600; } .tf-now:not(.is-chute) span { font-size: 16px; color: #e3eaf7; } .tf-now:not(.is-chute) .tv-g { min-width: 26px; height: 26px; font-size: 14px; border-radius: 13px; text-shadow: none; } .tf-now:not(.is-chute).is-hot b { color: #ffdf5a; } .tf-now:not(.is-chute).is-go b { color: #b9f5cf; }
+.tf-steps { top: calc(var(--tv-y) + 18px); width: 250px; padding: 0; background: none; } .tf-steps ol { width: 132px; gap: 4px; margin-bottom: 6px; } .tf-steps li { height: 3px; } .tf-steps h1 { font-size: 18px; font-weight: 600; } .tf-steps p { font-size: 15px; margin-top: 2px; animation: tf-brief 9s ease-in forwards; }
+.tf-compass { transform: translateX(-50%) scale(.68); transform-origin: 50% 0; opacity: .8; }
+.tf-aim { transform: scale(.7); transform-origin: 100% 0; background: #14213d99; }
