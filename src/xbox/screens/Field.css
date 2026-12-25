@@ -42,3 +42,4 @@
 .tf-steps { top: calc(var(--tv-y) + 18px); width: 250px; padding: 0; background: none; } .tf-steps ol { width: 132px; gap: 4px; margin-bottom: 6px; } .tf-steps li { height: 3px; } .tf-steps h1 { font-size: 18px; font-weight: 600; } .tf-steps p { font-size: 15px; margin-top: 2px; animation: tf-brief 9s ease-in forwards; }
 .tf-compass { transform: translateX(-50%) scale(.68); transform-origin: 50% 0; opacity: .8; }
 .tf-aim { transform: scale(.7); transform-origin: 100% 0; background: #14213d99; }
+.tf-checks { transform: scale(.66); transform-origin: 0 0; top: calc(var(--tv-y) + 18px); background: #14213d99; }

@@ -149,11 +149,11 @@ export class FieldFlow {
       case 'aimRail': {
         this.prompt(null); if (use) { this.lockAim(); break; } const l = get().launch, s = Math.PI / 180; let dt1 = 0, da = 0; if (input.down('KeyW')) dt1 += 5 * s * dt; if (input.down('KeyS')) dt1 -= 5 * s * dt; if (input.down('KeyD')) da += 50 * s * dt; if (input.down('KeyA')) da -= 50 * s * dt; if (TV) { input.move(this.lean); const e = 1 - Math.exp(-14 * dt); this.leanV.x += (this.lean.x * Math.abs(this.lean.x) - this.leanV.x) * e; this.leanV.y += (this.lean.y * Math.abs(this.lean.y) - this.leanV.y) * e; dt1 = Math.abs(this.leanV.y) > 1e-3 ? this.leanV.y * 7 * s * dt : 0; da = Math.abs(this.leanV.x) > 1e-3 ? this.leanV.x * 80 * s * dt : 0; }
         if (dt1 || da) set({ launch: { ...l, tilt: clamp(l.tilt + dt1, 0, 15 * s), azimuth: (l.azimuth + da + Math.PI * 2) % (Math.PI * 2) } }); break; }
-      case 'fetchRocket': near = dist(d.stand.position); if (near < 2.6) { this.prompt('Lift the rocket'); if (use) { this.takeRocket(); handling('pickup'); } } else if (dist(this.foot) < 2) { this.prompt('Adjust the aim'); if (use) this.startAim(); } else this.prompt(null); break;
+      case 'fetchRocket': near = dist(d.stand.position); if (near < 2.6) { this.prompt('Lift the rocket'); if (use) { this.takeRocket(); handling('pickup'); } } else if (!TV && dist(this.foot) < 2) { this.prompt('Adjust the aim'); if (use) this.startAim(); } else this.prompt(null); break;
       case 'loadRocket': near = dist(this.foot); if (near < 2.9 + get().launch.railLength * 0.06) { this.prompt('Slide it on the rail'); if (use) { this.prompt(null); this.startLoad(); } } else this.prompt(null); break;
       case 'walkBack': case 'ready': {
         near = dist(this.foot); const box = d.console ? dist(d.console.position) : 1e9, ok = near >= this.safe; if (step === 'walkBack' && ok) { this.go('ready'); audio.ui('success'); } else if (step === 'ready' && near < this.safe * 0.95) this.go('walkBack');
-        if (ok) { this.prompt(box < 3 ? 'Open the launch box' : 'Get ready to launch'); if (use) { this.prompt(null); d.arm(); } } else if (near < 2.2) { this.prompt('Adjust the aim'); if (use) this.startAim(); } else this.prompt(null); break; }
+        if (ok) { this.prompt(box < 3 ? 'Open the launch box' : 'Get ready to launch'); if (use) { this.prompt(null); d.arm(); } } else if (!TV && near < 2.2) { this.prompt('Adjust the aim'); if (use) this.startAim(); } else this.prompt(null); break; }
     }
     if (idle && TV && !this.anim) player.hop(); // A with nothing to do is a jump
     // walking, camera
