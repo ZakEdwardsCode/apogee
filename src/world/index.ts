@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { FrameCtx, IEnvironment, IWorld } from '@/core/contracts';
+import { CONSOLE } from '@/render/console';
 import type { SiteId } from '@/core/types';
 import { Bag } from './assets';
 import { dress, type Spot } from './dress';
@@ -35,6 +36,8 @@ export async function loadWorld(site: SiteId, env: IEnvironment, onProgress: (k:
   const terrain = await Terrain.create(sh, def.look, env); group.add(terrain.mesh); onProgress(.6, 'Planting and building');
   const env2 = env as SeaEnv, sea = def.seaLevel; if (sea !== null) { env2.setSeaLevel?.(sea); env2.setHeightmap?.((x, z) => hf.base(x, z), { minX: -2000, maxX: 2000, minZ: -2000, maxZ: 2000 }, 1024); }
   const d = await dress(sh, terrain.maps, bag, group, sea, k => onProgress(k, 'Planting and building')); await sh.sun(env.sunDirection); onProgress(1);
+  // leaves and wires get edges from the chip's four samples instead of all or nothing
+  if (CONSOLE) group.traverse(o => { const m = (o as THREE.Mesh).material; for (const x of Array.isArray(m) ? m : m ? [m] : []) if (x.alphaTest > 0 && !x.transparent) x.alphaToCoverage = true; });
   const lk = d.lake, water = (x: number, z: number) => (sea !== null ? sea : lk && ((x - lk.x) / (lk.rx * 1.12)) ** 2 + ((z - lk.z) / (lk.rz * 1.15)) ** 2 < 1 ? lk.y : -1e9);
   const deck = (x: number, z: number) => { for (const k of d.decks) if (Math.abs(x - k.x) <= k.hx && Math.abs(z - k.z) <= k.hz) return k.y; return -1e9; };
   const heightAt = (x: number, z: number) => Math.max(hf.heightAt(x, z), water(x, z), deck(x, z));

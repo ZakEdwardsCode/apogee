@@ -6,6 +6,7 @@
  * Every section of the room can dissolve, so the camera may orbit outside the walls.
  */
 import * as THREE from 'three';
+import { CONSOLE } from '@/render/console';
 
 /** light maps store sqrt(radiance / LIGHT_RANGE) */
 export const LIGHT_RANGE = 4;
@@ -15,7 +16,9 @@ export interface Section { fade: { value: number }; target: number; meshes: THRE
 export interface BakeOpts { light: 'map' | 'vertex'; section: Section; lightMap?: THREE.Texture; env: THREE.Texture; time: { value: number }; floor?: FloorUniforms; sway?: boolean }
 export interface FloorUniforms { uMarks: { value: THREE.Texture | null }; uMirror: { value: THREE.Texture | null }; uMirrorMatrix: { value: THREE.Matrix4 }; uMirrorOn: { value: number }; uBlob: { value: THREE.Vector4 }; uBlobK: { value: number } }
 
-const FADE = /* glsl */ `
+/** console: melting parts thin out through the chip's four samples a pixel, not through speckle */
+const SOFT = CONSOLE, FADE = SOFT ? /* glsl */ `
+  float fd = uFade; if (fd < 0.02) discard;` : /* glsl */ `
   if (uFade < 0.999) { float ign = fract(52.9829189 * fract(dot(gl_FragCoord.xy, vec2(0.06711056, 0.00583715)))); if (ign >= uFade) discard; }`;
 
 // the room already contains the sun, sky and lamps, so only spotlights (the rocket's key light) may add to it
@@ -23,18 +26,21 @@ const DIRECT = THREE.ShaderChunk.lights_fragment_begin.replace(/NUM_(DIR|SUN|POI
 
 /** 1: parts of the room right in front of the lens melt away (orbiting); 0: solid (walking about) */
 export const nearFade = { value: 1 };
-const NEAR = FADE.replace('if (uFade < 0.999)', 'float fd = uFade * mix(1.0, smoothstep(1.0, 2.3, length(vViewPosition)), uNear); if (fd < 0.999)').replace('ign >= uFade', 'ign >= fd');
+const NEAR = SOFT ? FADE.replace('fd = uFade', 'fd = uFade * mix(1.0, smoothstep(1.0, 2.3, length(vViewPosition)), uNear)') : FADE.replace('if (uFade < 0.999)', 'float fd = uFade * mix(1.0, smoothstep(1.0, 2.3, length(vViewPosition)), uNear); if (fd < 0.999)').replace('ign >= uFade', 'ign >= fd');
+
+const soft = (mat: THREE.Material, s: { fragmentShader: string }): void => { if (SOFT) s.fragmentShader = s.fragmentShader.replace('#include <opaque_fragment>', `#include <opaque_fragment>\n  gl_FragColor.a = ${mat.alphaTest > 0 ? 'gl_FragColor.a' : '1.0'} * fd;`); };
 
 export function dissolve(mat: THREE.Material, section: Section): void {
+  if (SOFT) mat.alphaToCoverage = true;
   const prev = mat.onBeforeCompile;
   mat.onBeforeCompile = (s, r) => {
     prev.call(mat, s, r); s.uniforms.uFade = section.fade;
-    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uFade;\nvoid main() {${FADE}`);
+    s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uFade;\nvoid main() {${FADE}`); soft(mat, s);
   };
 }
 
 export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshStandardMaterial {
-  mat.envMap = o.env; mat.vertexColors = false;
+  mat.envMap = o.env; mat.vertexColors = false; if (SOFT) mat.alphaToCoverage = true;
   const vertex = o.light === 'vertex', floor = o.floor;
   if (o.lightMap) { mat.lightMap = o.lightMap; mat.lightMapIntensity = 1; }
   mat.onBeforeCompile = (s) => {
@@ -58,6 +64,7 @@ export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshSt
       .replace('#include <lights_fragment_maps>', `#include <lights_fragment_maps>\n{ ${baked} }`);
     if (floor) s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       { vec4 mk = texture2D(uMarks, vLightMapUv); float wear = smoothstep(0.10, 0.42, dot(sampledDiffuseColor.rgb, vec3(0.333))); diffuseColor.rgb = mix(diffuseColor.rgb, mk.rgb, mk.a * 0.94 * (0.6 + 0.4 * wear)); }`);
+    soft(mat, s);
   };
   mat.customProgramCacheKey = () => `ws|${o.light}|${floor ? 'f' : ''}`;
   return mat;
@@ -65,13 +72,13 @@ export function bake(mat: THREE.MeshStandardMaterial, o: BakeOpts): THREE.MeshSt
 
 /** cloth: colour and light were traced together, because daylight shines through it. It stirs a little in the breeze. */
 export function cloth(section: Section, time: { value: number }): THREE.MeshBasicMaterial {
-  const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide });
+  const m = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide, alphaToCoverage: SOFT });
   m.onBeforeCompile = (s) => {
     s.uniforms.uFade = section.fade; s.uniforms.uTime = time;
     s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nattribute vec3 aLight; varying vec3 vLight; uniform float uTime;')
       .replace('#include <begin_vertex>', `#include <begin_vertex>\nvLight = aLight; { vec3 w = (modelMatrix * vec4(position, 1.0)).xyz; float k = 0.02; transformed += k * vec3(sin(uTime * 0.9 + w.x * 1.7 + w.y * 2.3), 0.35 * sin(uTime * 1.3 + w.z * 2.0), sin(uTime * 0.7 + w.y * 3.0 + w.x)); }`);
     s.fragmentShader = s.fragmentShader.replace('void main() {', `uniform float uFade; varying vec3 vLight;\nvoid main() {${FADE}`)
-      .replace('#include <map_fragment>', `diffuseColor.rgb = vLight * vLight * ${LIGHT_RANGE.toFixed(1)};`);
+      .replace('#include <map_fragment>', `diffuseColor.rgb = vLight * vLight * ${LIGHT_RANGE.toFixed(1)};`); soft(m, s);
   };
   m.customProgramCacheKey = () => 'ws|cloth'; return m;
 }

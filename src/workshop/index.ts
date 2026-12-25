@@ -12,6 +12,7 @@ import { HDRLoader } from 'three/addons/loaders/HDRLoader.js';
 import type { FrameCtx, IWorkshop, Quality } from '../core/contracts';
 import { useGame } from '../core/store';
 import { Cradle } from './cradle';
+import { CONSOLE } from '@/render/console';
 import { bake, cloth, nearFade, plate, type FloorUniforms, type Section } from './materials';
 import { FloorMirror } from './mirror';
 import { findRest, plainRest, type Rest } from './rest';
@@ -88,6 +89,8 @@ export class Workshop implements IWorkshop {
     const meshes: THREE.Mesh[] = []; glb.scene.updateMatrixWorld(true); glb.scene.traverse((o) => { if (o instanceof THREE.Mesh) meshes.push(o); });
     for (const m of meshes) {
       const src = m.material as THREE.MeshStandardMaterial, [name, sec, mode] = src.name.split('|') as [string, string, string];
+      // one pane of clock glass made the whole room be drawn a second time, to bend what is seen through it
+      if (CONSOLE && (src as THREE.MeshPhysicalMaterial).transmission > 0) continue;
       const g = m.geometry as THREE.BufferGeometry; if (g.attributes.color) { g.setAttribute('aLight', g.attributes.color); g.deleteAttribute('color'); }
       const s = this.section(sec); let mat = made.get(src.name);
       if (!mat) {
@@ -203,7 +206,7 @@ export class Workshop implements IWorkshop {
   setQuality(q: Quality): void {
     if (q === this.quality) return; this.quality = q;
     const s = this.key.shadow, n = q === 'low' ? 512 : q === 'medium' ? 1024 : q === 'high' ? 2048 : 4096; if (s.mapSize.x !== n) { s.mapSize.set(n, n); s.map?.dispose(); s.map = null; }
-    if (this.mirror) { this.mirror.enabled = q === 'high' || q === 'ultra'; this.mirror.scale = q === 'ultra' ? .75 : .5; }
+    if (this.mirror) { this.mirror.enabled = q === 'high' || q === 'ultra'; this.mirror.scale = q === 'ultra' ? .75 : CONSOLE ? .4 : .5; }
     if (this.extras[1]) this.extras[1].visible = q !== 'low';
   }
 

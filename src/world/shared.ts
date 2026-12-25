@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import type { SiteId } from '@/core/types';
 import { SITES } from '@/core/sites';
 import type { IEnvironment } from '@/core/contracts';
+import { CONSOLE } from '@/render/console';
 import { DN, LEVELS, N, type HeightField } from './heightfield';
 
 export const MAX_PADS = 6;
@@ -66,6 +67,22 @@ export function patch(m: THREE.Material, key: string, uniforms: Record<string, T
   const k0 = pk(); m.customProgramCacheKey = () => k0 + '|' + key;
 }
 export function sunPatch(s: Shader, litExpr: string): void { s.fragmentShader = s.fragmentShader.replace('#include <lights_fragment_begin>', `float wLit = ${litExpr};\n#include <lights_fragment_begin>\nreflectedLight.directDiffuse *= wLit; reflectedLight.directSpecular *= wLit;`); }
+/** the console's lawn: without the photograph's dark gaps the same green reads paler, so ground and blades are both deepened by this */
+export const LAWN = 'vec3(0.74, 0.80, 0.66)';
+/** Console: scattered things melt in and out over a tenth of their distance, through the chip's own edge smoothing. aLod = where this shape takes over, where it hands on (0 = never). */
+export const MELT = 0.07;
+const FADE_V = /* glsl */ `
+      vFade = 1.0;
+      #ifdef USE_INSTANCING
+        if (aLod.y > 0.0) { highp float D = distance(wO, wCam); vFade = (aLod.x > 0.0 ? smoothstep(aLod.x, aLod.x * ${(1 + MELT).toFixed(2)}, D) : 1.0) * (1.0 - smoothstep(aLod.y * ${(1 + MELT).toFixed(2)}, aLod.y * ${(1 + MELT * 2).toFixed(2)}, D)); if (vFade <= 0.0) gl_Position = vec4(2.0, 2.0, 2.0, 1.0); }
+      #endif`;
+const FADE_F = /* glsl */ `
+#ifdef ALPHA_TO_COVERAGE
+  #ifndef USE_ALPHATEST
+    gl_FragColor.a = 1.0;
+  #endif
+  gl_FragColor.a *= vFade;
+#endif`;
 /** Ordinary props and instanced rocks: terrain shadow, planet curvature, optional translucency-free wind sway. */
 export function propMaterial<T extends THREE.Material>(m: T, sh: Shared, opt: { sway?: number } = {}): T {
   patch(m, 'wprop' + (opt.sway ?? 0), sh.u, s => {
@@ -80,7 +97,8 @@ export function propMaterial<T extends THREE.Material>(m: T, sh: Shared, opt: { 
         float bd = distance(wO.xz, wBlast.xz); o += normalize(wO.xz - wBlast.xz + 1e-3) * wBlast.w * k * 1.2 * exp(-bd * bd / 300.0); vec3 lo = vec3(o.x, 0.0, o.y); transformed += (transpose(mat3(modelMatrix * wIM)) * lo) / max(dot((modelMatrix * wIM)[0].xyz, (modelMatrix * wIM)[0].xyz), 1e-6); wW.xz += o; }` : ''}
       vLit = wSunAt(wW.xz, wW.y - wNear(wW.xz)); 
       { mat3 q = mat3(modelMatrix * wIM); transformed -= (transpose(q) * vec3(0.0, wCurve(wO.xz), 0.0)) / max(dot(q[0], q[0]), 1e-6); }
-      #include <project_vertex>`);
+      #include <project_vertex>${CONSOLE ? FADE_V : ''}`);
+    if (CONSOLE) { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\n#ifdef USE_INSTANCING\nattribute vec2 aLod;\n#endif\nvarying float vFade;'); s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vFade;').replace('#include <opaque_fragment>', `#include <opaque_fragment>${FADE_F}`); }
     s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying float vLit;'); sunPatch(s, 'vLit');
   });
   sh.env.applyHaze(m); return m;

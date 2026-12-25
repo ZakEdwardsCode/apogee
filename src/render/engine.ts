@@ -5,6 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
 import { Environment } from './environment';
 import { FinishEffect } from './post';
+import { CONSOLE, Pace } from './console';
 import { guard, isXbox, isXboxApp } from './guard';
 import { autoQuality } from './quality';
 
@@ -19,6 +20,8 @@ const TIERS: Record<Quality, Tier> = {
 };
 /** a television shows softness, and pixels are cheap next to textures */
 if (isXbox() && !isXboxApp()) TIERS.medium.mp = 2.1;
+/** 1920x1080 at 60: four samples a pixel in place of edge guessing, sharpening and speckled contact shade */
+if (CONSOLE) TIERS.high = { ratio: 1.5, ao: 0, aoSamples: 0, smaa: null, msaa: 4, shafts: true, sharpen: false, floor: 0.75, mp: 2.1 };
 const FAR = 300000;
 
 export class Engine implements IEngine {
@@ -58,8 +61,12 @@ export class Engine implements IEngine {
     this.setQuality(this.quality);
   }
 
+  /** the settings made for the Xbox app are the 'high' ones */
+  private get tuned(): boolean { return CONSOLE && this.quality === 'high'; }
+  private pace = new Pace();
+
   setQuality(q: Quality): void {
-    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
+    this.pace.reset(); this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -89,10 +96,15 @@ export class Engine implements IEngine {
       c.addPass(ao);
     }
     this.bloom = new BloomEffect({ mipmapBlur: true, luminanceThreshold: 2.6, luminanceSmoothing: 1.6, intensity: 0.55, radius: 0.72, levels: this.quality === 'low' ? 5 : 7 });
+    if (this.tuned) {
+      // bloom spreads whatever it is given: one broken pixel at a triangle's edge would flash up as a second sun
+      const l = this.bloom.luminancePass.fullscreenMaterial as THREE.ShaderMaterial;
+      l.fragmentShader = l.fragmentShader.replace('texture2D(inputBuffer,vUv);', 'texture2D(inputBuffer,vUv);texel.rgb=min(max(texel.rgb,vec3(0.0)),vec3(400.0));if(!(dot(texel.rgb,vec3(1.0))>=0.0))texel=vec4(0.0);'); l.needsUpdate = true;
+    }
     this.finish = new FinishEffect({ shafts: t.shafts, sharpen: t.sharpen });
-    // two passes: the grade reads its neighbours, so bloom has to be in the picture already
-    c.addPass(new EffectPass(this.camera, this.bloom));
-    c.addPass(new EffectPass(this.camera, this.finish));
+    // two passes: the grade reads its neighbours, so bloom has to be in the picture already. Without sharpening one will do.
+    if (this.tuned) c.addPass(new EffectPass(this.camera, this.bloom, this.finish));
+    else { c.addPass(new EffectPass(this.camera, this.bloom)); c.addPass(new EffectPass(this.camera, this.finish)); }
     if (t.smaa !== null) c.addPass(new EffectPass(this.camera, new SMAAEffect({ preset: t.smaa, edgeDetectionMode: EdgeDetectionMode.COLOR })));
     if (this.focus) this.setFocus(this.focus);
   }
@@ -109,7 +121,7 @@ export class Engine implements IEngine {
 
   setFocus(o: { distance: number; strength: number } | null): void {
     this.focus = o;
-    if (!o || this.quality === 'low') { if (this.dofPass) this.dofPass.enabled = false; return; }
+    if (!o || this.quality === 'low' || this.tuned) { if (this.dofPass) this.dofPass.enabled = false; return; }
     if (!this.dof) {
       this.dof = new DepthOfFieldEffect(this.camera, { worldFocusDistance: o.distance, worldFocusRange: o.distance, bokehScale: 3, resolutionScale: 0.5 });
       this.dofPass = new EffectPass(this.camera, this.dof);
@@ -208,7 +220,7 @@ export class Engine implements IEngine {
       } else f.sun.set(0, 0, 0);
     } else { f.sun.set(0, 0, 0); f.set('uSat', 1.08); f.set('uWarm', 0.01); f.set('uVig', 0.22); }
     this.evNow = this.evNow === null || this.capturing ? ev : this.evNow + (ev - this.evNow) * Math.min(1, ctx.dt * 3);
-    f.set('uExposure', 0.92 * Math.pow(2, this.evNow)); f.set('uTimeN', Math.floor(ctx.time * 60) % 64);
+    f.set('uExposure', 0.92 * Math.pow(2, this.evNow)); f.set('uTimeN', this.tuned ? 0 : Math.floor(ctx.time * 60) % 64);
     // the bloom threshold is a scene brightness, so it has to follow the iris
     this.bloom.luminanceMaterial.threshold = 2.6 / Math.pow(2, this.evNow);
     this.composer.render(ctx.dt);
@@ -223,6 +235,7 @@ export class Engine implements IEngine {
   private adapt(dt: number): void {
     if (!this.dynamicResolution || dt <= 0 || dt > 1) return;
     if (++this.seen < 4) return; // shader compilation, not frame rate
+    if (this.tuned) { const s = this.pace.add(dt); if (s !== this.scale) { this.scale = s; this.applySize(); } return; }
     const eager = this.settled < 8; this.settled += dt; this.sinceScale += dt;
     // the faster of the last two frames: a lone hitch is ignored, a truly slow machine is not
     const now = Math.min(dt, this.prevDt) * 1000; this.prevDt = dt;

@@ -136,12 +136,13 @@ export class Game {
     if (this.stable < 12 && useShell.getState().cover === 'clear' && (this.stable += Math.min(raw, .1)) >= 12) { guard.busy(null); guard.mark('steady'); guard.report('steady', { chip: this.chip, tier: this.engine.quality, phase: this.phase, frame: Math.round(this.pace * 10) / 10, size: [this.canvas.width, this.canvas.height] }); }
     this.pace += (raw * 1000 - this.pace) * .05;
     this.climb(raw);
+    if (isXboxApp() && this.engine.quality === 'high') return; // made for this console: only the size of the picture moves, never what grows in the field
     if (get().settings.quality !== 'auto' || raw > 1 || useShell.getState().cover !== 'clear') return; this.slow = raw > 1 / 26 ? this.slow + raw : Math.max(0, this.slow - raw * 2); if (this.slow > 5) { this.slow = 0; const i = TIERS.indexOf(this.engine.quality); if (i > 0) this.quality(TIERS[i - 1]); }
   }
   /** a console starts light; once it has run smoothly for a while it gets the better picture */
   private climb(raw: number): void {
-    if (this.climbed || !isXbox() || get().settings.quality !== 'auto' || useShell.getState().cover !== 'clear') return; this.smooth = raw < 1 / 45 ? this.smooth + raw : Math.max(0, this.smooth - raw * 3); if (this.smooth < 6) return;
-    this.climbed = true; const q = guard.cap(cramped() ? 'low' : isXboxApp() ? 'ultra' : 'medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
+    if (this.climbed || !isXbox() || isXboxApp() || get().settings.quality !== 'auto' || useShell.getState().cover !== 'clear') return; this.smooth = raw < 1 / 45 ? this.smooth + raw : Math.max(0, this.smooth - raw * 3); if (this.smooth < 6) return;
+    this.climbed = true; const q = guard.cap(cramped() ? 'low' : 'medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
   }
   dispose(): void { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.site?.dispose(); this.shop?.dispose(); this.character?.dispose(); this.input.dispose(); this.engine.dispose(); void THREE; void this.siteLoad; void this.fresh; }
 }

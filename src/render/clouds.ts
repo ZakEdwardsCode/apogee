@@ -3,6 +3,7 @@ import type { Quality } from '@/core/contracts';
 import { FS_VERT, FullscreenPass, triangle } from './fullscreen';
 import { HAZE_GLSL } from './haze.glsl';
 import type { NoiseSet } from './noise';
+import { CONSOLE, CONSOLE_CLOUDS } from './console';
 import type { CloudLook } from './sites';
 
 /** view ray through each pixel, world space, z-depth 1 */
@@ -222,6 +223,8 @@ const TIERS: Record<Quality, { scale: number; steps: number; light: number; /** 
   low: { scale: 0.25, steps: 26, light: 2, rays: 60e3 }, medium: { scale: 0.3, steps: 36, light: 2, rays: 140e3 },
   high: { scale: 0.5, steps: 64, light: 4, rays: 520e3 }, ultra: { scale: 0.5, steps: 100, light: 5, rays: 900e3 },
 };
+
+if (CONSOLE) TIERS.high = CONSOLE_CLOUDS;
 
 export class Clouds {
   readonly group = new THREE.Group();
