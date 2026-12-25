@@ -91,15 +91,15 @@ export class Director {
       const hAbove = Math.max(0, this.P.y - S.groundAt(this.P.x, this.P.z)); const D = (1.7 + size * (cam === 'wide' ? 4.2 : 2.15)) * this.zoom * (S.aspect < 1 ? 1.45 : 1);
       // low and looking up near the ground, above and looking down once there is a view to see
       const base = free ? 0.18 : lerp(-0.1, 0.3, smoothstep(hAbove, 15, 260)) - this.focusK * 0.18; const el = clamp(base + this.el, -1.3, 1.45), ce = Math.cos(el);
-      const ax = dt > 1e-4 ? this.tmp.subVectors(this.vel, this.prevVel).divideScalar(dt * Math.max(warp, 0.1)) : this.tmp.set(0, 0, 0); if (first) ax.set(0, 0, 0); this.prevAcc.lerp(ax, clamp(dt * 8, 0, 1)); const gain = free || S.reduced ? 0 : 0.2;
-      this.lagV.addScaledVector(this.lag, -9 * dt).addScaledVector(this.lagV, -Math.min(1, 6 * dt)).addScaledVector(this.prevAcc, -gain * dt); if (this.lagV.length() > 30) this.lagV.setLength(30); this.lag.addScaledVector(this.lagV, dt); if (this.lag.length() > D * 0.5) this.lag.setLength(D * 0.5);
+      const ax = dt > 1e-4 ? this.tmp.subVectors(this.vel, this.prevVel).divideScalar(dt * Math.max(warp, 0.1)) : this.tmp.set(0, 0, 0); if (first) ax.set(0, 0, 0); this.prevAcc.lerp(ax, 1 - Math.exp(-8 * dt)); const gain = free || S.reduced ? 0 : 0.2;
+      for (let i = 0, k = Math.max(1, Math.ceil(dt / 0.008)), h = dt / k; i < k; i++) { this.lagV.addScaledVector(this.lag, -9 * h).multiplyScalar(Math.exp(-6 * h)).addScaledVector(this.prevAcc, -gain * h); if (this.lagV.length() > 30) this.lagV.setLength(30); this.lag.addScaledVector(this.lagV, h); } if (this.lag.length() > D * 0.5) this.lag.setLength(D * 0.5);
       this.dist = first ? D : damp(this.dist, D, 2.5, dt); sh.target.copy(mid); sh.pos.set(Math.sin(this.az) * ce, Math.sin(el), Math.cos(this.az) * ce).multiplyScalar(this.dist).add(mid).add(this.lag);
       const lead = clamp(s.speed / 260, 0, 1) * L * 0.5 * (1 - this.focusK); sh.target.addScaledVector(this.tmp.copy(this.vel).normalize(), lead); this.fov = damp(first ? 44 : this.fov, 44 + (S.reduced ? 0 : clamp(s.speed / 400, 0, 1) * 16), 2, dt); sh.fov = this.fov;
       const g = S.groundAt(sh.pos.x, sh.pos.z) + 0.45; if (sh.pos.y < g) sh.pos.y = g;
       this.near = this.dist > 14 ? 0.3 : null;
     } else if (cam === 'pad') {
       const r = (2.6 + L * 2.1) * this.zoom * (S.aspect < 1 ? 1.4 : 1), a = this.az - 0.35; sh.pos.set(S.pad.x + Math.sin(a) * r, 0, S.pad.z + Math.cos(a) * r); sh.pos.y = S.groundAt(sh.pos.x, sh.pos.z) + 0.32 + Math.max(0, this.el) * r;
-      const up = smoothstep(s.altitude, 0, L * 4); sh.target.copy(this.P).addScaledVector(this.D, L * 0.12 * (1 - up)); if (first) this.aim.copy(sh.target); else this.aim.lerp(sh.target, clamp(dt * 14, 0, 1)); const d = this.tmp.subVectors(sh.target, this.aim); this.aim.addScaledVector(d, clamp(s.speed / 40, 0, 0.8)); sh.target.copy(this.aim);
+      const up = smoothstep(s.altitude, 0, L * 4); sh.target.copy(this.P).addScaledVector(this.D, L * 0.12 * (1 - up)); if (first) this.aim.copy(sh.target); else this.aim.lerp(sh.target, 1 - Math.exp(-14 * dt) * Math.pow(1 - clamp(s.speed / 40, 0, 0.8), dt * 60)); sh.target.copy(this.aim);
       const far = sh.pos.distanceTo(this.P); sh.fov = clamp(THREE.MathUtils.radToDeg(2 * Math.atan(size * 1.5 / Math.max(far, 0.1))), this.manual ? 6 : 38, 64); if (far > 60) this.near = clamp(far * 0.02, 0.08, 200); if (S.aspect > 1 && !this.manual) aimOff(sh, 0, 0.42 * smoothstep(s.altitude, 0, L * 1.5), S.aspect);
     } else if (cam === 'tracking' || cam === 'landing') {
       if (cam === 'landing') { if (!this.spotOk) this.pickSpot(); sh.pos.copy(this.spot); }

@@ -2,6 +2,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildBody, type Face, type MatKey, type Mood } from './body';
+import { Gait } from './gait';
 import { rotateWorld, twoBone } from './ik';
 
 export type Emote = 'wave' | 'dance' | 'thumbsUp' | 'yes' | 'no' | 'jumpJoy' | 'facepalm';
@@ -22,7 +23,7 @@ const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _t =
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const UP = new V(0, 1, 0);
 
-interface Leg { foot: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; pos: THREE.Vector3; lift: number }
+interface Leg { foot: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; pos: THREE.Vector3; /** how it points when standing */ flat: THREE.Quaternion }
 interface Arm { upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; palms: THREE.Object3D[]; knuckle: THREE.Object3D; index: THREE.Object3D; ring: THREE.Object3D; shoulder: THREE.Object3D }
 
 export class Character {
@@ -30,18 +31,16 @@ export class Character {
   /** carried things hang here; +Y of the object points forwards */
   readonly mount = new THREE.Group();
   readonly materials: Record<MatKey, THREE.MeshPhysicalMaterial>;
-  readonly walkSpeed: number; readonly runSpeed: number;
   onFootstep: ((side: 0 | 1, force: number) => void) | null = null;
   private lean = new THREE.Group();
   private mixer: THREE.AnimationMixer; private act = new Map<string, THREE.AnimationAction>();
   private bones = new Map<string, THREE.Bone>();
   private legs: Leg[]; private arms: Record<'L' | 'R', Arm>;
-  private phase = 0; private wLoco = 0; private wRun = 0; private wAir = 0; private speed = 0;
+  private gait = new Gait(); private wLoco = 0; private wAir = 0; private at = new V(); private vel = new V(); private was = new V(); private placed = false; private bodyY = 0.52; private legLen = 0.56;
   private emote: { kind: Emote; t: number; len: number; w: number; loop: boolean } | null = null;
   private lookTarget: THREE.Vector3 | null = null; private look = { yaw: 0, pitch: 0 };
   private carry: Carry | null = null; private wCarry = 0; private wOver = 0; private sway = { yaw: 0, vy: 0, pitch: 0, vp: 0 };
   private blink = 2; private mood: Mood = 'calm'; private moodT = 0; private time = 0; private hipDrop = 0; private slope = new THREE.Quaternion();
-  private contact: [number, number] = [0.25, 0.75];
   /** the pose exactly as the mixer left it: the mixer only rewrites values that change, so our edits must be undone first */
   private clean: { b: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion }[];
   private face: Face; private meshes: THREE.SkinnedMesh[]; private land = 0;
@@ -58,30 +57,19 @@ export class Character {
     for (const c of clips) this.act.set(c.name, this.mixer.clipAction(c));
     const B = (n: string): THREE.Bone => this.bones.get(n)!;
     const body = buildBody({ bones: this.bones, root: rig }); this.meshes = body.meshes; this.materials = body.materials; this.face = body.face;
-    this.legs = (['L', 'R'] as const).map((s) => { const lower = B(`LowerLeg${s}`), foot = B(`Foot${s}`); return { foot, upper: B(`UpperLeg${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(foot.matrixWorld)), pos: new V(), lift: 0 }; });
+    this.legs = (['L', 'R'] as const).map((s) => { const lower = B(`LowerLeg${s}`), foot = B(`Foot${s}`); return { foot, upper: B(`UpperLeg${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(foot.matrixWorld)), pos: new V(), flat: new THREE.Quaternion() }; });
     const arm = (s: 'L' | 'R'): Arm => { const lower = B(`LowerArm${s}`), palm = B(`Palm2${s}`); return { upper: B(`UpperArm${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(palm.matrixWorld)), palms: ['Palm1', 'Palm2', 'Palm3', 'Thumb'].map((p) => B(p + s)), knuckle: B(`Middle1${s}`), index: B(`Index${s}`), ring: B(`Ring1${s}`), shoulder: B(`Shoulder${s}`) }; };
     this.arms = { L: arm('L'), R: arm('R') };
-    const w = this.measure('Walking'), r = this.measure('Running'); this.walkSpeed = w.speed * SCALE; this.runSpeed = r.speed * SCALE; this.contact = w.contact;
     for (const n of ['Idle', 'Walking', 'Running', 'Jump', 'WalkJump', ...new Set(Object.values(CLIP))]) { const a = this.act.get(n)!; a.play(); a.weight = 0; a.timeScale = 0; }
     this.act.get('Idle')!.weight = 1;
     this.clean = [...this.bones.values()].map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
     this.lean.add(rig, ...this.meshes); this.lean.scale.setScalar(SCALE); this.group.add(this.lean, this.mount); this.group.rotation.order = 'YXZ';
     this.group.name = 'engineer';
+    // how it stands, before anything moves
+    this.mixer.update(0); this.group.updateMatrixWorld(true); this.bodyY = _a.setFromMatrixPosition(this.bones.get('Body')!.matrixWorld).y; const l = this.legs[0]; this.legLen = _a.setFromMatrixPosition(l.upper.matrixWorld).distanceTo(_b.setFromMatrixPosition(l.lower.matrixWorld)) + _b.distanceTo(_c.copy(l.end).applyMatrix4(l.lower.matrixWorld)); for (const q of this.legs) q.foot.getWorldQuaternion(q.flat);
+    for (const c of this.clean) { c.p.copy(c.b.position); c.q.copy(c.b.quaternion); } this.gait.onStep = (k) => { if (this.placed) this.onFootstep?.(k, clamp(this.speed / 5, 0.25, 1)); };
   }
-
-  /** stance speed (rig units/s) and the phase at which each foot lands */
-  private measure(name: string): { speed: number; contact: [number, number] } {
-    const a = this.act.get(name)!, N = 60, dur = a.getClip().duration; a.play(); a.weight = 1;
-    const ys: number[][] = [[], []], zs: number[][] = [[], []];
-    for (let i = 0; i < N; i++) { a.time = (i / N) * dur; this.mixer.update(0); this.bones.get('RobotArmature')!.parent!.updateMatrixWorld(true); this.legs.forEach((l, k) => { _a.setFromMatrixPosition(l.foot.matrixWorld); ys[k].push(_a.y); zs[k].push(_a.z); }); }
-    a.stop(); a.weight = 0;
-    let sum = 0, n = 0; const contact: [number, number] = [0, 0];
-    for (const k of [0, 1] as const) {
-      const lo = Math.min(...ys[k]);
-      for (let i = 0; i < N; i++) { const j = (i + 1) % N; const v = -(zs[k][j] - zs[k][i]) * N / dur; if (ys[k][i] < lo + 0.06 && ys[k][j] < lo + 0.06 && v > 0) { sum += v; n++; } if (ys[k][i] >= lo + 0.06 && ys[k][j] < lo + 0.06) contact[k] = j / N; }
-    }
-    return { speed: n ? sum / n : 3, contact };
-  }
+  private speed = 0; private push = 0; private pushV = 0;
 
   setMood(m: Mood, seconds = 3): void { this.mood = m; this.moodT = seconds; }
   lookAt(p: THREE.Vector3 | null): void { this.lookTarget = p; }
@@ -104,13 +92,11 @@ export class Character {
 
   update(dt: number, s: MoveState): void {
     this.time += dt; const act = (n: string): THREE.AnimationAction => this.act.get(n)!;
-    this.speed = damp(this.speed, s.speed, 14, dt);
-    const v = this.speed, moving = clamp(v / 0.5, 0, 1); this.wLoco = damp(this.wLoco, moving, 12, dt);
-    const lowG = clamp(1 - s.gravity / 9.8, 0, 1);
-    this.wRun = damp(this.wRun, clamp((v - this.walkSpeed * 1.15) / (this.runSpeed * 0.8 - this.walkSpeed * 1.15), 0, 1), 8, dt);
-    const cyc = act('Walking').getClip().duration, cadence = v / lerp(this.walkSpeed, this.runSpeed, this.wRun) / cyc;
-    const before = this.phase; if (s.grounded) this.phase = (this.phase + dt * clamp(cadence, 0, 2.4)) % 1;
-    if (s.grounded && v > 0.3) for (const k of [0, 1] as const) { const c = this.contact[k]; if (before <= this.phase ? before < c && this.phase >= c : c > before || c <= this.phase) this.onFootstep?.(k, clamp(v / 5, 0.25, 1)); }
+    // speed and direction as really covered on the ground, so the feet cannot disagree with the body
+    const P = this.group.position, G = this.gait, far = P.distanceToSquared(this.was) > 2.25; if (!this.placed || far) { this.was.copy(P); this.vel.set(0, 0, 0); G.home(P.x, P.z, this.group.rotation.y, s.groundAt); this.placed = true; }
+    if (dt > 1e-5) this.vel.set((P.x - this.was.x) / dt, 0, (P.z - this.was.z) / dt); this.was.copy(P); this.speed = Math.min(this.vel.length(), s.speed + 0.5); const v = this.speed, wasPush = this.pushV; this.pushV = v; if (dt > 1e-5) this.push = damp(this.push, (v - wasPush) / dt, 10, dt);
+    if (s.grounded) G.update(dt, P.x, P.z, this.group.rotation.y, this.vel.x, this.vel.z, s.groundAt); else G.home(P.x, P.z, this.group.rotation.y, s.groundAt);
+    this.wLoco = damp(this.wLoco, clamp(v / 0.7, 0, 1), 9, dt); const wRun = THREE.MathUtils.smoothstep(v, 1.6, 4.2), lowG = clamp(1 - s.gravity / 9.8, 0, 1);
     this.wAir = damp(this.wAir, s.grounded ? 0 : 1, s.grounded ? 12 : 10, dt);
 
     let wE = 0; const em = this.emote;
@@ -123,8 +109,8 @@ export class Character {
     const base = (1 - wE) * (1 - this.wAir);
     const idle = act('Idle'), walk = act('Walking'), run = act('Running'), jump = act('Jump');
     idle.weight = base * (1 - this.wLoco); idle.time = this.time % idle.getClip().duration;
-    walk.weight = base * this.wLoco * (1 - this.wRun); walk.time = this.phase * walk.getClip().duration;
-    run.weight = base * this.wLoco * this.wRun; run.time = this.phase * run.getClip().duration;
+    walk.weight = base * this.wLoco * (1 - wRun); walk.time = ((G.phase - G.duty / 2 + 1.21) % 1) * walk.getClip().duration;
+    run.weight = base * this.wLoco * wRun; run.time = ((G.phase - G.duty / 2 + 1.31) % 1) * run.getClip().duration;
     jump.weight = (1 - wE) * this.wAir; const k = clamp(0.5 - 0.5 * s.vy / Math.max(0.5, s.jumpSpeed), 0, 1); jump.time = lerp(0.2, 0.55, k) * jump.getClip().duration / 0.7083;
     if (em && wE > 0) { const a = act(CLIP[em.kind]); a.weight += wE; a.time = em.t % a.getClip().duration; }
     for (const c of this.clean) { c.b.position.copy(c.p); c.b.quaternion.copy(c.q); }
@@ -133,12 +119,12 @@ export class Character {
 
     // body language: lean into turns and acceleration, sink on landing
     this.land = damp(this.land, 0, 7, dt); const load = this.carry ? clamp(this.carry.mass / 40, 0, 1) : 0;
-    const roll = clamp(-s.yawRate * v * 0.028, -0.22, 0.22), pitch = clamp(v * 0.016, 0, 0.1) + load * 0.05 + lowG * clamp(v / 8, 0, 1) * 0.08;
+    const roll = clamp(-s.yawRate * v * 0.028, -0.22, 0.22), pitch = clamp(v * 0.022, 0, 0.12) + clamp(this.push * 0.011, -0.09, 0.13) + load * 0.05 + lowG * clamp(v / 8, 0, 1) * 0.08;
     this.lean.rotation.z = damp(this.lean.rotation.z, roll, 7, dt); this.lean.rotation.x = damp(this.lean.rotation.x, pitch, 7, dt);
     this.wCarry = damp(this.wCarry, this.carry ? 1 : 0, 9, dt); this.wOver = damp(this.wOver, this.overhead ? 1 : 0, 9, dt);
     this.group.updateMatrixWorld(true);
 
-    if (s.grounded) this.plantFeet(dt, s); else { this.hipDrop = damp(this.hipDrop, 0, 8, dt); }
+    this.plantFeet(dt, s, (1 - wE) * (1 - this.wAir));
     this.poseCarry(dt, s);
     if (em?.kind === 'facepalm') this.facepalm(em.w);
     this.poseHead(dt);
@@ -148,24 +134,22 @@ export class Character {
   /** big tubes go over the head, small ones on the right shoulder */
   get overhead(): boolean { return !!this.carry && this.carry.radius > 0.125; }
 
-  private plantFeet(dt: number, s: MoveState): void {
-    const gy = this.group.position.y; let drop = 0;
-    for (const l of this.legs) {
-      _a.setFromMatrixPosition(l.foot.matrixWorld); const dh = clamp(s.groundAt(_a.x, _a.z) - gy, -0.35, 0.35);
-      l.lift = damp(l.lift, dh, 22, dt); drop = Math.min(drop, l.lift); l.pos.copy(_a).y += l.lift;
-    }
-    this.hipDrop = damp(this.hipDrop, drop - this.land * 0.14, 14, dt);
-    const body = this.bones.get('Body')!; _b.setFromMatrixPosition(body.matrixWorld); _b.y += this.hipDrop; body.parent!.worldToLocal(_b); body.position.copy(_b); body.updateMatrixWorld(true);
-    for (const l of this.legs) {
-      _a.setFromMatrixPosition(l.foot.matrixWorld); const high = clamp((_a.y - gy) / 0.12, 0, 1); // swinging feet stay level with the clip
-      const e = 0.12, x = l.pos.x, z = l.pos.z; _d.set(s.groundAt(x - e, z) - s.groundAt(x + e, z), 2 * e, s.groundAt(x, z - e) - s.groundAt(x, z + e)).normalize();
-      _q.setFromUnitVectors(UP, _d); this.slope.identity().slerp(_q, 1 - high * 0.8);
-      _t.setFromMatrixPosition(l.lower.matrixWorld).sub(_b.setFromMatrixPosition(l.upper.matrixWorld)); _c.set(0, 0, 1).applyQuaternion(this.group.quaternion); _t.addScaledVector(_c, 0.1);
-      const pole = _e.copy(_t).normalize().add(_c); 
+  /** `w`: how much the feet belong to the gait rather than to a jump, a wave or a dance */
+  private plantFeet(dt: number, s: MoveState, w: number): void {
+    const gy = this.group.position.y, G = this.gait; let low = 0; if (s.grounded) for (const f of G.feet) if (f.down) low = Math.min(low, clamp(f.g - gy, -0.35, 0));
+    this.hipDrop = damp(this.hipDrop, low - this.land * 0.14 - G.crouch * w, 11, dt); const load = this.carry ? clamp(this.carry.mass / 60, 0, 0.03) : 0;
+    const body = this.bones.get('Body')!; _b.setFromMatrixPosition(body.matrixWorld); _b.y = lerp(_b.y, gy + this.bodyY + G.bob * this.wLoco, w) + this.hipDrop - load; body.parent!.worldToLocal(_b); body.position.copy(_b); body.updateMatrixWorld(true);
+    _c.set(0, 0, 1).applyQuaternion(this.group.quaternion);
+    this.legs.forEach((l, k) => {
+      const f = G.feet[k as 0 | 1]; _a.setFromMatrixPosition(l.foot.matrixWorld); l.pos.set(f.x, f.y, f.z).lerp(_a, 1 - w);
+      // a leg that cannot reach comes up on its toes
+      _b.setFromMatrixPosition(l.upper.matrixWorld); const flat = Math.hypot(l.pos.x - _b.x, l.pos.z - _b.z), max = this.legLen * 0.992; if (flat < max) l.pos.y = Math.max(l.pos.y, _b.y - Math.sqrt(max * max - flat * flat));
+      const e = 0.12, x = l.pos.x, z = l.pos.z, high = clamp((f.y - f.g) / 0.12, 0, 1); _d.set(s.groundAt(x - e, z) - s.groundAt(x + e, z), 2 * e, s.groundAt(x, z - e) - s.groundAt(x, z + e)).normalize(); _q.setFromUnitVectors(UP, _d); this.slope.identity().slerp(_q, (1 - high * 0.8) * (s.grounded ? 1 : 0));
+      // heading, then heel and toe, then how the boot sits
+      _q2.setFromAxisAngle(UP, f.yaw).multiply(_q.setFromAxisAngle(_t.set(1, 0, 0), f.pitch)).multiply(l.flat); l.foot.getWorldQuaternion(_q); _q.slerp(_q2, w).premultiply(this.slope); l.foot.parent!.getWorldQuaternion(_q2).invert(); l.foot.quaternion.copy(_q2.multiply(_q));
       _a.copy(l.pos); l.foot.parent!.worldToLocal(_a); l.foot.position.copy(_a); l.foot.updateMatrixWorld(true);
-      rotateWorld(l.foot, this.slope);
-      twoBone(l.upper, l.lower, l.end, l.pos, pole);
-    }
+      twoBone(l.upper, l.lower, l.end, l.pos, _e.set(Math.cos(f.yaw) * (k ? -0.12 : 0.12), 0, -Math.sin(f.yaw) * (k ? -0.12 : 0.12)).add(_c));
+    });
   }
 
   /** where the carried thing sits, in the group's frame */
@@ -173,9 +157,9 @@ export class Character {
     const c = this.carry; if (!c && this.wCarry < 0.01) return;
     if (c) {
       const stiff = clamp(26 / (1 + c.length * 0.9), 5, 22), dampK = stiff * 0.55; // long things swing slowly
-      const step = Math.sin(this.phase * Math.PI * 4) * clamp(s.speed / 2, 0, 1) * 0.012 * Math.min(2, c.length) ;
+      const step = Math.sin(this.gait.phase * Math.PI * 4) * clamp(s.speed / 2, 0, 1) * 0.012 * Math.min(2, c.length) ;
       const yT = clamp(-s.yawRate * 0.05 * c.length, -0.22, 0.22), pT = 0.12 + step + clamp(-s.vy * 0.015, -0.06, 0.06);
-      const sw = this.sway, h = Math.min(dt, 0.04); sw.vy += ((yT - sw.yaw) * stiff * stiff * 0.25 - sw.vy * dampK) * h; sw.yaw += sw.vy * h; sw.vp += ((pT - sw.pitch) * stiff * stiff * 0.25 - sw.vp * dampK) * h; sw.pitch += sw.vp * h;
+      const sw = this.sway, n = Math.max(1, Math.ceil(dt / 0.012)), h = Math.min(dt, 0.1) / n; for (let i = 0; i < n; i++) { sw.vy += ((yT - sw.yaw) * stiff * stiff * 0.25 - sw.vy * dampK) * h; sw.yaw += sw.vy * h; sw.vp += ((pT - sw.pitch) * stiff * stiff * 0.25 - sw.vp * dampK) * h; sw.pitch += sw.vp * h; }
       const chest = this.bones.get('Torso')!; _a.setFromMatrixPosition(chest.matrixWorld); this.group.worldToLocal(_a); const bob = _a.y - 2.08 * SCALE;
       if (this.overhead) this.mount.position.set(0, 1.78 + bob + c.radius, 0.03);
       else this.mount.position.set(-(0.3 + c.radius * 1.15), 0.975 + bob + c.radius, -0.02);

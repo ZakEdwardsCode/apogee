@@ -1,5 +1,7 @@
 /** Keyboard, mouse, gamepad and touch folded into one small state. */
 import { on } from '@/core/store';
+import { menuOpen } from '@/xbox/pad';
+import { TV } from '@/xbox/tv';
 import { padPointer } from './padPointer';
 
 const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
@@ -8,7 +10,7 @@ export class Input {
   /** metres-per-pixel style look deltas gathered since the last read */
   private dx = 0; private dy = 0; private wheel = 0;
   private keys = new Set<string>(); private pad = { x: 0, y: 0, run: false }; private touch = { x: 0, y: 0 };
-  private jumpQ = false; private interactQ = false; private off: (() => void)[] = []; private padPrev: boolean[] = [];
+  private jumpQ = false; private interactQ = false; private off: (() => void)[] = []; private padPrev: boolean[] = []; private vx = 0; private vy = 0;
   private pointers = new Map<number, { x: number; y: number; moved: number; t: number }>(); private pinch = 0;
   /** lock the pointer when the picture is clicked (walking about) */
   wantLock = false; enabled = true;
@@ -57,11 +59,13 @@ export class Input {
   releaseLock(): void { if (this.locked) document.exitPointerLock(); }
 
   poll(dt: number): void {
-    this.lookIdle += dt; const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g || padPointer.on) { this.pad.x = this.pad.y = 0; this.padPrev = g?.buttons.map((x) => x.pressed) ?? []; return; }
+    this.lookIdle += dt; const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g || (TV ? menuOpen() : padPointer.on)) { this.pad.x = this.pad.y = 0; this.vx = this.vy = 0; this.padPrev = g?.buttons.map((x) => x.pressed) ?? []; return; }
     const dz = (v: number): number => Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84; const b = (i: number): boolean => !!g.buttons[i]?.pressed, hit = (i: number): boolean => b(i) && !this.padPrev[i];
-    this.pad.x = dz(g.axes[0] ?? 0); this.pad.y = -dz(g.axes[1] ?? 0); this.pad.run = b(10) || b(5) || b(7);
-    const lx = dz(g.axes[2] ?? 0), ly = dz(g.axes[3] ?? 0); if (lx || ly) { this.dx += lx * Math.abs(lx) * 2.8 * dt; this.dy += ly * Math.abs(ly) * 2 * dt; this.lookIdle = 0; }
-    if (hit(0)) this.jumpQ = true; if (hit(2) || hit(3)) this.interactQ = true; if (hit(4)) this.onKey?.('KeyC'); if (b(12)) this.wheel -= dt * 3; if (b(13)) this.wheel += dt * 3;
+    if (TV) { const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0, m = Math.hypot(x, y), k = m < 0.14 ? 0 : Math.min(1, (m - 0.14) / 0.78) / m; this.pad.x = x * k; this.pad.y = -y * k; this.wheel += ((g.buttons[6]?.value ?? 0) - (g.buttons[7]?.value ?? 0)) * dt * 6; } // round dead zone: no snapping to north, south, east and west
+    else { this.pad.x = dz(g.axes[0] ?? 0); this.pad.y = -dz(g.axes[1] ?? 0); this.pad.run = b(10) || b(5) || b(7); }
+    // the view speeds up and slows down over a few hundredths of a second instead of starting dead
+    const lx = dz(g.axes[2] ?? 0), ly = dz(g.axes[3] ?? 0), e = 1 - Math.exp(-22 * dt); this.vx += (lx * Math.abs(lx) * 2.8 - this.vx) * e; this.vy += (ly * Math.abs(ly) * 2 - this.vy) * e; this.dx += this.vx * dt; this.dy += this.vy * dt; if (lx || ly) this.lookIdle = 0;
+    if (!TV) { if (hit(0)) this.jumpQ = true; if (hit(2) || hit(3)) this.interactQ = true; if (hit(4)) this.onKey?.('KeyC'); if (b(12)) this.wheel -= dt * 3; if (b(13)) this.wheel += dt * 3; } // on the Xbox the screens own the buttons
     this.padPrev = g.buttons.map((x) => x.pressed);
   }
   /** x right, y forwards, length up to 1 */
@@ -71,6 +75,8 @@ export class Input {
     const l = Math.hypot(x, y); if (l > 1) { x /= l; y /= l; } out.x = x; out.y = y; return out;
   }
   get run(): boolean { return this.keys.has('ShiftLeft') || this.keys.has('ShiftRight') || this.pad.run || Math.hypot(this.touch.x, this.touch.y) > 0.92; }
+  /** 0 walking .. 1 running. On the Xbox it comes from how far the left stick is pushed; undefined means there is only walk or run */
+  get pace(): number | undefined { if (!TV || !(this.pad.x || this.pad.y)) return undefined; const k = Math.min(1, Math.max(0, (Math.hypot(this.pad.x, this.pad.y) - 0.45) / 0.5)); return k * k * (3 - 2 * k); }
   down(code: string): boolean { return this.keys.has(code); }
   look(out: { x: number; y: number }): { x: number; y: number } { out.x = this.dx; out.y = this.dy; this.dx = this.dy = 0; return out; }
   zoom(): number { const w = this.wheel; this.wheel = 0; return w; }
