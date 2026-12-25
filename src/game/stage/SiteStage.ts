@@ -11,6 +11,7 @@ import { analyseDesign, createFlight } from '@/sim';
 import { setFieldInfo } from '@/ui/field/state';
 import { useReplay, flightEnd } from '@/ui/results/replay';
 import type { World } from '@/world';
+import { TV } from '@/xbox/tv';
 import { aimOff } from '../camera/offset';
 import { FollowCamera } from '../camera/FollowCamera';
 import { CameraOperator, Shot } from '../camera/Shot';
@@ -25,6 +26,7 @@ import { Fleet, FlightRun } from '../flight/FlightRun';
 import { buildRecord } from '../flight/record';
 import { ReplayTape } from '../flight/Replay';
 import type { Input } from '../input';
+import { pause } from './pause';
 
 const { clamp, damp, smoothstep } = THREE.MathUtils; const V = THREE.Vector3;
 type Mode = 'field' | 'armed' | 'flight' | 'results';
@@ -58,7 +60,8 @@ export class SiteStage {
     const spots = spotOf(world, this.group, (m) => env.applyHaze(m));
     this.flow = new FieldFlow({ world, solids: this.solids, player: this.player, rail: this.rail, model: this.model, op: d.op, follow: this.follow, input: d.input, root: this.group, ...spots, blink: d.blink, arm: d.arm });
     this.craft = { groundAt: (x, z) => world.heightAt(x, z), isWater: (x, z) => world.isWater(x, z), sun: env.sunDirection, player: this.player.pos, pad: this.flow.railFoot, clear: (o, dir, max) => this.solids.cast(o, dir, max, 0.3), length: 1, radius: 0.05, chuteReach: 3, aspect: 1.7, reduced: false };
-    engine.scene.add(this.group); this.unsubs.push(useGame.subscribe((s) => s.cameraMode, (m) => { if (this.director && m !== this.autoCam && (this.mode === 'flight')) { this.director.choose(m); this.autoCam = m; } }));
+    engine.scene.add(this.group); const hear = (k: string, f: () => void): void => { addEventListener(k, f); this.unsubs.push(() => removeEventListener(k, f)); }; // from the Xbox screens
+    hear('apogee:undo', () => { if (this.mode === 'field') this.flow.undo(); }); hear('apogee:view', () => this.follow.step()); hear('apogee:behind', () => this.follow.behind()); hear('apogee:autocam', () => this.director?.choose(null)); this.unsubs.push(useGame.subscribe((s) => s.cameraMode, (m) => { if (this.director && m !== this.autoCam && (this.mode === 'flight')) { this.director.choose(m); this.autoCam = m; } }));
   }
   private surface(): 'grass' | 'sand' | 'rock' | 'metal' | 'dust' { const w = this.d.world as World & { surfaceAt?(x: number, z: number): 'grass' | 'sand' | 'rock' | 'metal' | 'dust' }; return w.surfaceAt?.(this.player.pos.x, this.player.pos.z) ?? ({ coast: 'grass', desert: 'sand', alpine: 'grass', moon: 'dust', mars: 'dust' } as const)[this.site]; }
   private dress = (m: RocketModel): void => { const env = this.d.engine.environment; m.group.traverse((o) => { const mat = (o as THREE.Mesh).material; if (mat) for (const x of Array.isArray(mat) ? mat : [mat]) env.applyHaze(x); }); };
@@ -110,7 +113,7 @@ export class SiteStage {
     void W; if (launch.timeOfDay !== this.hour) { this.hour = launch.timeOfDay; env.setHour(this.hour); } world.setWind?.(launch.weather.windFrom, launch.weather.windSpeed);
     this.d.vfx.setForceArrows(s.showForces && (this.mode === 'flight' || this.wasReplaying)); this.d.vfx.setTrail(this.mode === 'results' && this.wasReplaying); this.craft.aspect = engine.camera.aspect; this.craft.reduced = s.settings.reducedMotion; let shot: Shot; let focus = this.player.pos, radius = 13;
     switch (this.mode) {
-      case 'field': shot = this.flow.update(dt, ctx.time, engine.camera.aspect, s.settings.reducedMotion); engine.nearOverride = null; if (s.fieldStep === 'aimRail') { focus = this.flow.railFoot; radius = 7; } if (s.fieldStep === 'aimRail') { if ((this.boxT -= dt) <= 0) { this.boxT = 0.3; const q = document.querySelector('.af-aim')?.getBoundingClientRect(); if (q && q.width) { const side = q.top < innerHeight * 0.3; this.boxX = side ? (q.left + (innerWidth < 1300 && innerHeight > 500 ? 280 : 0)) / innerWidth - 1 : 0; this.boxY = side ? 0 : 1 - q.top / innerHeight; } } aimOff(shot, this.boxX, this.boxY, engine.camera.aspect); } this.model.update(dt); break;
+      case 'field': shot = this.flow.update(dt, ctx.time, engine.camera.aspect, s.settings.reducedMotion); engine.nearOverride = null; if (s.fieldStep === 'aimRail') { focus = this.flow.railFoot; radius = 7; } if (s.fieldStep === 'aimRail') { if ((this.boxT -= dt) <= 0) { this.boxT = 0.3; const q = document.querySelector('.af-aim, .tv-aim')?.getBoundingClientRect(); if (q && q.width) { const side = q.top < innerHeight * 0.3 || q.left > innerWidth * 0.5; this.boxX = side ? (q.left + (innerWidth < 1300 && innerHeight > 500 && !TV ? 280 : 0)) / innerWidth - 1 : 0; this.boxY = side ? 0 : 1 - q.top / innerHeight; } } aimOff(shot, this.boxX, this.boxY, engine.camera.aspect); } this.model.update(dt); break;
       case 'armed': shot = this.armed(dt); focus = this.armCut > 0 ? this.flow.railFoot : this.player.pos; radius = this.armCut > 0 ? 9 : 40; break;
       case 'flight': shot = this.fly(ctx); this.focusMid(this.run!.snap); focus = this.mid; radius = Math.max(8, this.craft.length * 3 + 4); break;
       default: shot = this.review(ctx); focus = this.wasReplaying ? this.mid : this.focus; radius = Math.max(8, this.craft.length * 3 + 4);
@@ -123,20 +126,20 @@ export class SiteStage {
   private armed(dt: number): Shot {
     const s = this.shot, F = this.flow.railFoot, P = this.player.pos, L = this.craft.length = this.model.length; this.armT += dt; const { input } = this.d; input.look(this.look); input.zoom(); this.rail.boom.updateWorldMatrix(true, false); const top = this.tmp2.set(0, 0.25 + L * 0.5, 0).applyMatrix4(this.rail.boom.matrixWorld);
     this.player.update(dt, null, 0); this.player.ch.lookAt(this.mid.copy(top));
-    if (this.counting) {
+    if (this.counting && !pause.on) {
       this.cd -= dt; const n = Math.max(0, Math.ceil(this.cd)); if (n !== this.cdLast) { this.cdLast = n; set({ countdown: n }); audio.countdown(n); } if (this.cd <= 0) { this.d.liftOff(); return s; }
       const c = this.cd > 6.05 ? 0 : this.cd > 3.05 ? 1 : 2; if (c !== this.armCut) { this.armCut = c; if (c > 0) { this.d.op.cut(); this.d.engine.environment.cut(); this.armT = 0; } }
     }
     this.d.engine.nearOverride = null; const slow = get().settings.reducedMotion ? 0 : 1, wide = this.craft.aspect < 1 ? 1.5 : 1; const g = (p: THREE.Vector3, h: number): void => { const y = this.d.world.heightAt(p.x, p.z) + h; if (p.y < y) p.y = y; };
     if (this.armCut <= 0) { // over the engineer's shoulder, long lens
-      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = 1.9; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide; s.up.set(0, 1, 0); aimOff(s, this.craft.aspect > 1 ? 0.42 : 0.3, this.counting ? -0.05 : 0.42, this.craft.aspect); s.near = 0.1; return s;
+      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = TV && !this.counting ? 1.35 : 1.9; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide; s.up.set(0, 1, 0); aimOff(s, TV && !this.counting ? 0.62 : this.craft.aspect > 1 ? 0.42 : 0.3, this.counting ? -0.05 : 0.42, this.craft.aspect); s.near = 0.1; return s;
     }
     const sun = Math.atan2(this.craft.sun.x, this.craft.sun.z), a = sun + (this.armCut === 1 ? 0.8 : -0.75) + this.armT * 0.03 * slow, r = this.armCut === 1 ? (1.9 + L * 1.5) * wide - this.armT * 0.12 * slow : (1 + L * 0.62) * wide;
     s.pos.set(F.x + Math.sin(a) * r, 0, F.z + Math.cos(a) * r); s.pos.y = this.d.world.heightAt(s.pos.x, s.pos.z) + (this.armCut === 1 ? 0.35 : 0.3 + L * 0.15); const k = this.tmp.subVectors(s.pos, top), free = k.length(), hit = this.solids.cast(top, k.divideScalar(free), free, 0.15); if (hit < free - 0.5) s.pos.copy(top).addScaledVector(k, Math.max(0.8, hit)); s.target.copy(top); if (this.armCut === 2) s.target.y -= L * 0.2; s.fov = 46; s.up.set(0, 1, 0); aimOff(s, this.craft.aspect > 1 ? (this.armCut === 1 ? -0.42 : 0.42) : 0, this.craft.aspect > 1 ? -0.05 : -0.4, this.craft.aspect); s.near = 0.08; return s;
   }
 
   private fly(ctx: FrameCtx): Shot {
-    const r = this.run!, dir = this.director!, { engine, world, input, op } = this.d, s = get(), warp = s.timeScale, dt = ctx.dt; const ev = this.closing ? [] : r.update(ctx, warp); this.smoke = r.snap; this.smokeDt = this.closing || r.sim.done ? dt : dt * warp; const snap = r.snap, b = snap.bodies[0]; this.focusMid(snap);
+    const r = this.run!, dir = this.director!, { engine, world, input, op } = this.d, s = get(), warp = pause.on ? 0 : s.timeScale, dt = ctx.dt; const ev = this.closing ? [] : r.update(ctx, warp); this.smoke = r.snap; this.smokeDt = this.closing || r.sim.done ? dt : dt * warp; const snap = r.snap, b = snap.bodies[0]; this.focusMid(snap);
     this.splash(ev); for (const e of ev) this.happen(e, warp, dir); if (ev.length) set({ events: [...get().events, ...ev] });
     const shot = dir.update(dt, snap, warp, input); if (dir.cut) { op.cut(); engine.environment.cut(); } engine.nearOverride = dir.near; const cam = dir.current === 'landing' ? 'tracking' : dir.current === 'wide' ? 'chase' : dir.current; if (!dir.isManual && cam !== this.autoCam) { this.autoCam = cam; set({ cameraMode: cam }); }
     this.effects(ctx, snap, shot, dir.current === 'onboard');
@@ -145,7 +148,7 @@ export class SiteStage {
     // the engineer watches
     const ch = this.player.ch; ch.lookAt(this.mid); this.player.frozen = true; this.player.face(this.mid); this.player.update(dt, null, 0); world.setBlast(this.flow.railFoot, snap.phase === 'pad' || snap.altitude < 30 ? snap.throttle * (1 - snap.altitude / 30) : 0);
     // over?
-    const still = b.landed || !b.alive && snap.heightAboveGround < 3 || r.sim.done; if (still || !b.alive) this.ended += dt; if (still && warp !== 1 && this.ended < dt * 1.5) set({ timeScale: 1 }); if (this.ended > (b.alive ? 4 : 5.5) && !this.closing) this.close(); return shot;
+    const still = b.landed || !b.alive && snap.heightAboveGround < 3 || r.sim.done; if ((still || !b.alive) && !pause.on) this.ended += dt; if (still && warp && warp !== 1 && this.ended < dt * 1.5) set({ timeScale: 1 }); if (this.ended > (b.alive ? 4 : 5.5) && !this.closing) this.close(); return shot;
   }
   /** the physics only knows a surface; say so when that surface is water */
   private splash(ev: FlightEvent[]): void { for (const e of ev) if (e.type === 'touchdown' && e.bodyId === 0) { const o = this.run!.snap.bodies[0].origin; if (this.d.world.isWater(o[0], o[2])) e.text = `Splashdown. ${e.text.replace(/^Touchdown at/, 'It met the water at')} It floats, so nothing is lost.`; } }
@@ -159,8 +162,8 @@ export class SiteStage {
   }
   /** sound and shake for whichever camera is looking */
   private effects(ctx: FrameCtx, snap: SimSnapshot, shot: Shot, onboard: boolean): void {
-    const d = Math.max(0.5, shot.pos.distanceTo(this.mid)), live = snap.thrust > 1 || snap.speed > 3; if (live) { audio.engine({ throttle: snap.throttle, thrust: snap.thrust, distance: d, airDensity: snap.airDensity, speed: snap.speed, mach: snap.mach }); this.soundOn = true; } else if (this.soundOn) { audio.engine(null); this.soundOn = false; }
-    const air = SITES[this.site].atmosphere ? smoothstep(snap.airDensity, 0, 0.3) : 0, roar = snap.throttle * Math.min(1, Math.sqrt(snap.thrust) / 70); const k = onboard ? roar * 0.34 : roar * Math.max(air, d < 12 ? 0.35 : 0) * clamp(16 / (d + 6), 0, 0.75); if (k > 0.03 && ctx.dt > 0) this.d.engine.shake(k);
+    const d = Math.max(0.5, shot.pos.distanceTo(this.mid)), live = !pause.on && (snap.thrust > 1 || snap.speed > 3); if (live) { audio.engine({ throttle: snap.throttle, thrust: snap.thrust, distance: d, airDensity: snap.airDensity, speed: snap.speed, mach: snap.mach }); this.soundOn = true; } else if (this.soundOn) { audio.engine(null); this.soundOn = false; }
+    const air = SITES[this.site].atmosphere ? smoothstep(snap.airDensity, 0, 0.3) : 0, roar = pause.on ? 0 : snap.throttle * Math.min(1, Math.sqrt(snap.thrust) / 70); const k = onboard ? roar * 0.34 : roar * Math.max(air, d < 12 ? 0.35 : 0) * clamp(16 / (d + 6), 0, 0.75); if (k > 0.03 && ctx.dt > 0) this.d.engine.shake(k);
   }
   /** one good picture for the logbook: rocket on its flame, three-quarter view */
   private portrait(): void {

@@ -18,7 +18,7 @@ createRoot(document.getElementById('ui')!).render(<App />);
 document.getElementById('boot')?.remove();
 
 const debug = import.meta.env.DEV || new URLSearchParams(location.search).has('debug');
-guard.open(); if (isXboxApp()) startPadPointer();
+guard.open(); if (TV) void import('@/xbox').then((m) => m.startXbox()); else if (isXboxApp()) startPadPointer();
 if (!canDraw()) { if (guard.recent() || isXbox()) comeBack(); else useShell.setState({ error: { title: 'This browser cannot draw the game', text: 'APOGEE needs WebGL 2. A current Chrome, Edge, Firefox or Safari has it. If yours is up to date, look for a setting called hardware acceleration and switch it on.', reload: true } }); }
 else {
   const game = new Game(canvas); startCareer(); startClock(); onLocked((u) => toast(`You need ${u.name} for that. It is £${u.price.toLocaleString('en-GB')} in the shop.`, { kind: 'bad' })); setPickLock((k) => useCareer.getState().on ? lockOn(k, useCareer.getState().owned)?.name ?? null : null); void db.ready?.().then(() => db.listFlights()).then(seedStats).catch(() => { /* nothing to count */ }); addEventListener('apogee:skip', () => game.skipStep());

@@ -3,6 +3,7 @@ import type { FrameCtx, IEnvironment, Quality } from '@/core/contracts';
 import type { SiteId, Weather } from '@/core/types';
 import { Atmosphere, patchHaze } from './atmosphere';
 import { Clouds } from './clouds';
+import { CONSOLE, CONSOLE_SHADOW } from './console';
 import { HAZE_GLSL } from './haze.glsl';
 import { loadNoise } from './noise';
 import { Ocean, type Bounds, type HeightSource } from './ocean';
@@ -60,7 +61,8 @@ export class Environment implements IEnvironment {
 
   setQuality(q: Quality): void {
     this.quality = q; this.clouds.setQuality(q); this.sea.setQuality(q);
-    this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 3072 }[q], q === 'low' || q === 'medium' ? 2 : 3, q === 'low' || q === 'medium');
+    if (CONSOLE && q === 'high') this.shadow.configure(CONSOLE_SHADOW.size, CONSOLE_SHADOW.count);
+    else this.shadow.configure({ low: 1024, medium: 1024, high: 2048, ultra: 3072 }[q], q === 'low' || q === 'medium' ? 2 : 3, q === 'low' || q === 'medium');
   }
 
   async setSite(site: SiteId, hour: number, weather: Weather): Promise<void> {

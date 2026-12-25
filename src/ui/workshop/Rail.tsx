@@ -8,7 +8,7 @@ import { PartThumb } from './art';
 import { addStage, partName, partTag, removeStage } from './Inspector';
 
 export function pickPart(p: PartRef | null): void { uiSound(p ? 'snap' : 'close'); set({ selected: p }); emit('framePart', { part: p }); }
-function useSpec(d: RocketDesign): (p: PartRef) => string {
+export function useSpec(d: RocketDesign): (p: PartRef) => string {
   const F = useFormat(); const an = useGame((s) => s.analysis);
   return (p) => { const s = d.stages[p.stage ?? 0]; switch (p.kind) {
     case 'nose': return F(d.nose.length, 'length').text; case 'payload': return d.payload.type === 'none' ? 'Nothing' : F(d.payload.mass, 'mass').text;

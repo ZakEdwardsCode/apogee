@@ -1,7 +1,7 @@
 /** Quiet signposts: light shafts on suggested spots, a bobbing pin over the next thing to do, the safe-distance ring. */
 import * as THREE from 'three';
 
-const shaftFrag = /* glsl */ `varying vec2 vUv; uniform vec3 c; uniform float t, k; varying float vF; void main() { float y = vUv.y; float a = pow(1.0 - y, 2.2) * smoothstep(0.0, 0.04, y) * pow(vF, 1.6); a *= 0.8 + 0.2 * sin(y * 22.0 - t * 2.0); gl_FragColor = vec4(c * 1.6, a * 0.42 * k); }`;
+const shaftFrag = /* glsl */ `varying vec2 vUv; uniform vec3 c; uniform float t, k; varying float vF; void main() { float y = clamp(vUv.y, 0.0, 1.0); float a = pow(1.0 - y, 2.2) * smoothstep(0.0, 0.04, y) * pow(clamp(vF, 0.0, 1.0), 1.6); a *= 0.8 + 0.2 * sin(y * 22.0 - t * 2.0); gl_FragColor = vec4(c * 1.6, a * 0.42 * k); }`;
 const shaftVert = /* glsl */ `varying vec2 vUv; varying float vF; void main() { vUv = uv; vec4 p = modelViewMatrix * vec4(position, 1.0); vec3 n = normalize(normalMatrix * normal); vF = abs(dot(n, normalize(-p.xyz))); gl_Position = projectionMatrix * p; }`;
 const ringFrag = /* glsl */ `varying vec2 vUv; uniform vec3 c; uniform float t, k; void main() { vec2 p = vUv * 2.0 - 1.0; float r = length(p), a = atan(p.y, p.x); float ring = smoothstep(0.86, 0.9, r) * smoothstep(1.0, 0.96, r); ring *= smoothstep(-0.1, 0.1, sin(a * 12.0 + t * 0.6)); float in1 = smoothstep(0.55, 0.57, r) * smoothstep(0.62, 0.6, r) * 0.5; float glow = (1.0 - r) * 0.16; gl_FragColor = vec4(c * 1.3, clamp(ring + in1 + glow, 0.0, 1.0) * 0.85 * k * step(r, 1.0)); }`;
 const plain = /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`;

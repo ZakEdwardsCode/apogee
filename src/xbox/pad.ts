@@ -25,8 +25,8 @@ export const items = (root: HTMLElement): HTMLElement[] => [...root.querySelecto
 
 let lit: HTMLElement | null = null;
 export function focus(e: HTMLElement | null, scroll = true): void {
-  if (lit && lit !== e) lit.classList.remove('is-lit'); lit = e; if (!e) return;
-  e.classList.add('is-lit'); e.focus({ preventScroll: true }); if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); const t = top(); if (t) t.last = e;
+  if (lit && lit !== e) { lit.classList.remove('is-lit'); lit.removeAttribute('data-lit'); } lit = e; if (!e) return;
+  e.classList.add('is-lit'); e.setAttribute('data-lit', ''); e.focus({ preventScroll: true }); if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); const t = top(); if (t) t.last = e;
 }
 export interface Box { left: number; right: number; top: number; bottom: number }
 /** pure, so it can be tested: which box is next in a direction. Things straight ahead win over things off to the side. */
@@ -37,14 +37,16 @@ export function next(from: Box, all: Box[], dir: Dir): number {
     const ahead = flat ? (cx(b) - cx(from)) * sign : (cy(b) - cy(from)) * sign; if (ahead < 4) return;
     const gap = Math.max(0, flat ? (sign > 0 ? b.left - from.right : from.left - b.right) : sign > 0 ? b.top - from.bottom : from.top - b.bottom);
     const aside = flat ? Math.max(0, b.top - from.bottom, from.top - b.bottom) : Math.max(0, b.left - from.right, from.left - b.right), off = Math.abs(flat ? cy(b) - cy(from) : cx(b) - cx(from));
-    const score = gap + aside * 3 + off * .25; if (score < least) { least = score; best = i; }
+    // up and down take the next row, even when it is a short one
+    const score = gap + aside * (flat ? 3 : 1.2) + off * .25; if (score < least) { least = score; best = i; }
   });
   return best;
 }
 function move(e: Entry, dir: Dir): void {
   const all = items(e.root!); if (!all.length) return; const now = lit && e.root!.contains(lit) && all.includes(lit) ? lit : null; if (!now) { focus(all[0]!); return; }
   if (now instanceof HTMLInputElement && now.type === 'range' && (dir === 'left' || dir === 'right')) { nudge(now, dir === 'right' ? 1 : -1); return; }
-  const rest = all.filter((x) => x !== now), i = next(now.getBoundingClientRect(), rest.map((x) => x.getBoundingClientRect()), dir); if (i >= 0) { focus(rest[i]!); window.dispatchEvent(new CustomEvent('tv:move')); }
+  const row = dir === 'left' || dir === 'right' ? now.closest('[data-row]') : null; // left and right stay inside a [data-row]
+  const rest = all.filter((x) => x !== now && (!row || row.contains(x))), i = next(now.getBoundingClientRect(), rest.map((x) => x.getBoundingClientRect()), dir); if (i >= 0) { focus(rest[i]!); window.dispatchEvent(new CustomEvent('tv:move')); }
 }
 /** sliders: left and right change the value, faster the longer it is held */
 function nudge(r: HTMLInputElement, by: number): void { const lo = +r.min || 0, hi = +(r.max || 100), st = +r.step || (hi - lo) / 100, k = Math.max(1, Math.round((hi - lo) / st / 100)) * (heldFor > 1.2 ? 4 : 1); const v = Math.max(lo, Math.min(hi, +r.value + by * st * k)); Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, 'value')!.set!.call(r, String(v)); r.dispatchEvent(new Event('input', { bubbles: true })); r.dispatchEvent(new Event('change', { bubbles: true })); }
@@ -72,6 +74,7 @@ export function startPad(): void {
   const loop = (now: number): void => {
     requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; const t = top();
     if (t && (!lit || !lit.isConnected || !t.root!.contains(lit))) { const all = items(t.root!); if (all.length) focus(all.find((x) => x.hasAttribute('data-first')) ?? all[0]!, false); }
+    if (lit?.isConnected && !lit.classList.contains('is-lit')) lit.classList.add('is-lit'); // React rewrites class names when a choice changes; data-lit it leaves alone
     const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g) { prev = []; return; }
     const on = g.buttons.map((q) => q.pressed || q.value > .5); INDEX.forEach((b, i) => { if (on[i] && !prev[i] && !isDir(b)) press(b); });
     const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0, stick = !!t && Math.hypot(x, y) > .55; // out of menus the left stick walks

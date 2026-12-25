@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import type { Quality } from '@/core/contracts';
+import { CONSOLE } from './console';
 import { FS_VERT, FullscreenPass } from './fullscreen';
 import { HAZE_GLSL } from './haze.glsl';
 import { PLANET_GLSL } from './sky';
@@ -152,7 +153,7 @@ export class Ocean {
         oShallow: { value: new THREE.Color(0.008, 0.22, 0.27) }, oDeep: { value: new THREE.Color(0.003, 0.055, 0.16) },
       },
     });
-    this.mesh = new THREE.Mesh(this.grid(), this.material);
+    this.mesh = new THREE.Mesh(this.sheet(), this.material);
     this.mesh.frustumCulled = false; this.mesh.renderOrder = -2000; this.mesh.raycast = () => {};
     this.mesh.onBeforeRender = (_r, _s, cam) => {
       const u = this.material.uniforms, c = cam.position;
@@ -182,6 +183,7 @@ export class Ocean {
     rt.texture.wrapS = rt.texture.wrapT = THREE.RepeatWrapping; rt.texture.anisotropy = 8;
     return { tile, rt, omega, phase0, pass: new FullscreenPass(new THREE.ShaderMaterial({ vertexShader: FS_VERT, fragmentShader: WAVE_FRAG, uniforms: { uW: { value: w }, uTile: { value: tile } } })) };
   }
+  private sheet(): THREE.BufferGeometry { return CONSOLE ? this.grid(160, 0.042) : this.grid(); }
   private grid(seg = 192, grow = 0.034): THREE.BufferGeometry {
     const radii = [0]; let r = 0.6;
     while (r < this.outer) { radii.push(r); r += Math.max(0.6, r * grow); }
@@ -224,7 +226,7 @@ export class Ocean {
   /** phones get a third of the triangles, and refresh the two wave tiles on alternate frames */
   setQuality(q: Quality): void {
     const lite = q === 'low'; if (lite === this.lite) return; this.lite = lite;
-    this.mesh.geometry.dispose(); this.mesh.geometry = lite ? this.grid(112, 0.058) : this.grid();
+    this.mesh.geometry.dispose(); this.mesh.geometry = lite ? this.grid(112, 0.058) : this.sheet();
   }
 
   update(r: THREE.WebGLRenderer, time: number): void {
