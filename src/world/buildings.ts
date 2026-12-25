@@ -1,10 +1,12 @@
 /** The one building that says where you are. Each returns a group on y = 0, front facing +Z, and its footprint. */
 import * as THREE from 'three';
 import type { Bag } from './assets';
-import { at, bar, bevelCyl, canvasTex, cyl, Kit, rbox, uvBox } from './kit';
+import { at, bar, bevelCyl, canvasTex, cyl, Kit, rbox as round, uvBox } from './kit';
 import { FONT } from './props';
 import { propMaterial } from './shared';
 import { rng } from './trees';
+/** boards by the hundred: one bevel is enough */
+const rbox = (w: number, h: number, d: number, r = .01, seg = 1) => round(w, h, d, r, seg);
 export interface Building { group: THREE.Group; hx: number; hz: number; h: number }
 type Q = THREE.Vector3Tuple;
 const quadGeo = (a: Q, b: Q, c: Q, d: Q) => { const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute([...a, ...b, ...c, ...a, ...c, ...d], 3)); g.setAttribute('uv', new THREE.Float32BufferAttribute(new Float32Array(12), 2)); g.computeVertexNormals(); return g; };

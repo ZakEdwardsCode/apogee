@@ -57,8 +57,8 @@ function palm(seed: number, H: number, lean: number, fr: number, seg: number, o:
 }
 export async function palmModel(bag: Bag): Promise<Model> {
   const [map, dmap, bark, imp] = await Promise.all([bag.texture('sprites/palm_frond.webp', true), bag.texture('sprites/palm_dead.webp', true), bag.pbr('tree_bark_03', { tint: '#e2d2bb' }), bag.texture('sprites/palm_far.webp', true).catch(() => null)]);
-  const mk = (m: THREE.Texture, tint: string, tr = .75, rough = .5) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.45), roughness: rough }), bag.sh, { sway: .035, up: .25, translucent: tr }));
-  const leaf = mk(map, '#c4cfa8'), dead = mk(dmap, '#cfc3b0', .3), nut = propMaterial(bag.own(new THREE.MeshStandardMaterial({ color: '#7d8a35', roughness: .55 })), bag.sh, { sway: .035 }), far = imp ? mk(imp, '#ffffff', .3, .7) : leaf;
+  const mk = (m: THREE.Texture, tint: string, tr = .75, rough = .5, round = false) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(1.45), roughness: rough }), bag.sh, { sway: .035, up: .25, translucent: tr, round }));
+  const leaf = mk(map, '#c4cfa8'), dead = mk(dmap, '#cfc3b0', .3), nut = propMaterial(bag.own(new THREE.MeshStandardMaterial({ color: '#7d8a35', roughness: .55 })), bag.sh, { sway: .035 }), far = imp ? mk(imp, '#ffffff', .3, .7, true) : leaf;
   // the trunk has to lean with the crown
   const wood = bag.own(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: .95, color: new THREE.Color('#d9c7ad').multiplyScalar(1.6) })); propMaterial(wood, bag.sh, { sway: .035 }); const out: Model = [];
   ([[3, 8.4, 1.9, 3.7], [7, 10.6, 3.0, 3.9], [13, 6.2, .7, 3.4], [29, 9.4, -2.4, 3.8]] as const).forEach(([s, H, lean, R], i) => {
@@ -70,5 +70,50 @@ export async function palmModel(bag: Bag): Promise<Model> {
     out.push(imp ? [l0, l1, [{ geometry: bag.own(g2), material: far }]] : [l0, l1]);
   }); return out;
 }
+/** a leafy card, bulged towards `n`; `tile` picks one of the two clumps in the picture */
+function leafCard(b: Build, c: THREE.Vector3, n: THREE.Vector3, spin: number, size: number, tile: number, mid: THREE.Vector3, ao: number, bulge: boolean): void {
+  const a = V().crossVectors(Math.abs(n.y) > .9 ? V(1, 0, 0) : V(0, 1, 0), n).normalize(), d = V().crossVectors(n, a), x = a.clone().multiplyScalar(Math.cos(spin)).addScaledVector(d, Math.sin(spin)), y = V().crossVectors(n, x), h = size / 2;
+  const pt = (u: number, v: number, k: number) => { const p = c.clone().addScaledVector(x, u * h).addScaledVector(y, v * h).addScaledVector(n, k * size); return b.vert(p, p.clone().sub(mid).normalize().add(V(0, .35, 0)).normalize(), (tile + .012 + .976 * (u * .5 + .5)) / 2, v * .5 + .5, ao * (.9 + .12 * v)); };
+  if (!bulge) { b.quad(pt(-1, -1, 0), pt(1, -1, 0), pt(-1, 1, 0), pt(1, 1, 0)); return; }
+  const o = pt(0, 0, .16), r = [pt(-1, -1, 0), pt(1, -1, 0), pt(1, 1, 0), pt(-1, 1, 0)]; for (let i = 0; i < 4; i++) b.i.push(o, r[i]!, r[(i + 1) % 4]!);
+}
+/** the broad-leaved trees of the hills: [seed, height, crown radius, crown squash, clump] */
+const BROAD = [[5, 9.4, 4.3, .62, 0], [12, 13, 5.0, .55, 1], [21, 7.2, 3.8, .72, 0], [33, 11, 4.4, .80, 1]] as const;
+function crown(seed: number, H: number, R: number, sq: number, tile: number, n: number, size: number, bulge: boolean): THREE.BufferGeometry {
+  const r = rng(seed), b = new Build(), h = R * sq, mid = V(0, H - h * 1.05, 0);
+  for (let i = 0; i < n; i++) { const t = (i + .5) / n, y = 1 - t * 1.45, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + r() * .5, k = .74 + r() * .2, d = V(Math.cos(a) * q, y, Math.sin(a) * q), c = V(d.x * R * k, d.y * h * k, d.z * R * k).add(mid), nn = d.clone().add(V((r() - .5) * .9, (r() - .3) * .9, (r() - .5) * .9)).normalize(); leafCard(b, c, nn, r() * 6.28, size * (.8 + r() * .45), tile, mid.clone().add(V(0, -h * .4, 0)), .58 + .50 * Math.max(0, y * .6 + .4), bulge); }
+  return b.done();
+}
+/** a flat piece of crown, so a far tree is still round when seen from the air */
+function crownTop(y: number, W: number, i: number): THREE.BufferGeometry { const b = new Build(), up = V(0, 1, 0), v = Array.from({ length: 8 }, (_, k) => { const a = -k / 8 * 6.2832 + i, r = (k & 1 ? .88 : 1.08) * W / 2, x = Math.cos(a), z = Math.sin(a); return b.vert(V(x * r, y - .05 * W * (k % 3), z * r), up, (i + .5 + x * .40) / 4, .74 + z * .2, 1.05); }); for (let k = 1; k < 7; k++) b.i.push(v[0]!, v[k]!, v[k + 1]!); return b.done(); }
+export async function broadModel(bag: Bag): Promise<Model> {
+  const [map, bark, imp] = await Promise.all([bag.leafTexture('sprites/leaf_clump.webp'), bag.pbr('tree_bark_03', { tint: '#e2d2bb' }), bag.leafTexture('sprites/broad_far.webp').catch(() => null)]), mk = (m: THREE.Texture, tint: string, k: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map: m, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(k), roughness: .72 }), bag.sh, { sway: .012, up: .2, translucent: .6, fill: 0, round: true }));
+  const leaf = mk(map, '#dfeab8', 1.5), far = imp ? mk(imp, '#ffffff', 1.12) : leaf, wood = bag.own(new THREE.MeshStandardMaterial({ map: bark.map, normalMap: bark.normalMap, roughness: .95, color: '#cdbba0' })); propMaterial(wood, bag.sh, { sway: .012 });
+  return BROAD.map(([s, H, R, sq, tile], i) => {
+    const top = H - R * sq * 1.1, r = rng(s + 90), limbs = (sides: number, seg: number, n: number) => mergeGeometries([tube(Array.from({ length: seg + 1 }, (_, k) => V(Math.sin(k * 1.3 + s) * .14 * k / seg * 2, -.6 + (top + .8) * k / seg, Math.cos(k * 1.7 + s) * .12 * k / seg * 2)), t => H * .026 * (1 - t * .5 + .9 * Math.exp(-t * 11)), sides, .9, .85), ...Array.from({ length: n }, (_, k) => { const a = k / n * 6.28 + r(), e = V(Math.cos(a) * R * .62, H - R * sq * .7, Math.sin(a) * R * .62), o = V(0, top * (.72 + r() * .2), 0); return tube([o, o.clone().lerp(e, .5).add(V(0, .25, 0)), e], t => H * .011 * (1.15 - t), Math.max(3, sides - 4), .9, .7); })])!;
+    const l0: Part[] = [{ geometry: bag.own(crown(s, H, R, sq, tile, 46, R * .86, true)), material: leaf }, { geometry: bag.own(limbs(8, 5, 5)), material: wood }], l1: Part[] = [{ geometry: bag.own(crown(s, H, R, sq, tile, 24, R * 1.12, false)), material: leaf }, { geometry: bag.own(limbs(4, 2, 0)), material: wood }];
+    return imp ? [l0, l1, [{ geometry: bag.own(mergeGeometries([crossed(H * 1.04, R * 2.5, [], [i / 4, (i + 1) / 4, 0, 1]), crownTop(H - R * sq * .75, R * 2.1, i)])!), material: far }]] : [l0, l1];
+  });
+}
+/** bananas: a few soft stems and long torn leaves */
+export async function bananaModel(bag: Bag): Promise<Model> {
+  const map = await bag.leafTexture('sprites/banana_leaf.webp'), leaf = bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color('#d2dfa6').multiplyScalar(1.35), roughness: .42 }), bag.sh, { sway: .05, up: .2, translucent: .9, fill: 0 })), stem = propMaterial(bag.own(new THREE.MeshStandardMaterial({ color: '#8d9a4a', roughness: .6, vertexColors: true })), bag.sh, { sway: .02 });
+  const make = (seed: number, stems: [number, number, number][], seg: number, leaves: number, sides: number): Part[] => { const r = rng(seed), b = new Build(), tubes: THREE.BufferGeometry[] = [];
+    for (const [x, z, h] of stems) { tubes.push(tube([V(x, -.3, z), V(x + .03, h * .5, z), V(x * 1.15, h, z * 1.15)], t => .088 * (1.2 - t * .62) * Math.sqrt(h / 2), sides, .5, .9));
+      for (let i = 0; i < leaves; i++) { const a = i * 2.399 + r() * .4, t = i / leaves, L = h * (.82 + r() * .22), path: THREE.Vector3[] = [], side: THREE.Vector3[] = [], hf: number[] = []; let p = V(x * 1.15, h * (.97 - t * .1), z * 1.15), e = 1.38 - t * .75 + (r() - .5) * .15; const sag = 1.15 + t * .75 + r() * .3, tw = (r() - .5) * .9; for (let k = 0; k <= seg; k++) { const u = k / seg; path.push(p.clone()); side.push(V(-Math.sin(a), tw * u * .5, Math.cos(a)).normalize()); hf.push(L * .155); p = p.clone().addScaledVector(V(Math.cos(a) * Math.cos(e), Math.sin(e), Math.sin(a) * Math.cos(e)), L / seg); e -= sag / seg * (.5 + u); }
+        sub(b, path, side, hf, .30, q => q.clone().sub(V(x, h * .6, z)).normalize().add(V(0, .8, 0)).normalize(), u => .62 + .46 * u); } }
+    return [{ geometry: bag.own(b.done()), material: leaf }, { geometry: bag.own(mergeGeometries(tubes)!), material: stem }]; };
+  return ([[3, [[0, 0, 2.7], [.55, .3, 1.7]]], [8, [[0, 0, 2.2], [-.5, .35, 2.7], [.3, -.55, 1.3]]], [15, [[0, 0, 1.6]]]] as [number, [number, number, number][]][]).map(([s, st]) => [make(s, st, 6, 8, 7), make(s, st, 3, 6, 4)]);
+}
+/** two metres of hibiscus hedge, in flower */
+export async function hedgeModel(bag: Bag): Promise<Model> {
+  const map = await bag.leafTexture('sprites/leaf_clump.webp'), leaf = bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color('#d8e8b0').multiplyScalar(1.5), roughness: .6 }), bag.sh, { sway: .02, up: .2, translucent: .5, fill: 0, round: true })), bloom = propMaterial(bag.own(new THREE.MeshStandardMaterial({ vertexColors: true, roughness: .55, side: THREE.DoubleSide })), bag.sh, { sway: .02 }), HX = .92, HY = .62, HZ = .40;
+  return ['#ff2f4d', '#ff7fb4', '#ffb01f'].map((col, v) => {
+    const leaves = (n: number, size: number, bulge: boolean) => { const r = rng(v * 7 + 2), b = new Build(), mid = V(0, HY * .5, 0); for (let i = 0; i < n; i++) { const y = 1 - (i + .5) / n * 1.6, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996, d = V(Math.cos(a) * q, y, Math.sin(a) * q), c = V(Math.sign(d.x) * Math.abs(d.x) ** .6 * HX, HY + d.y * HY * .8, Math.sign(d.z) * Math.abs(d.z) ** .7 * HZ); leafCard(b, c, d.clone().add(V((r() - .5) * .7, r() * .5, (r() - .5) * .7)).normalize(), r() * 6.28, size * (.85 + r() * .4), 0, mid, .55 + .5 * (y * .5 + .5), bulge); } return bag.own(b.done()); };
+    const flowers = () => { const r = rng(v * 13 + 5), b = new Build(), C = new THREE.Color(col), put = (p: THREE.Vector3, n: THREE.Vector3, k: number) => { const i = b.vert(p, n, 0, 0, 1); b.c.splice(i * 3, 3, C.r * k, C.g * k, C.b * k); return i; };
+      for (let i = 0; i < 9; i++) { const a = r() * 6.28, y = r(), d = V(Math.cos(a), .4 + y, Math.sin(a) * 1.2).normalize(), c = V(Math.cos(a) * HX * 1.05, HY * (.9 + y * 1.0), Math.sin(a) * HZ * 1.45), x = V().crossVectors(d, V(0, 1, .2)).normalize(), z = V().crossVectors(d, x), s = .085 + r() * .035, o = put(c, d, .45); for (let k = 0; k < 5; k++) { const e = (g: number, R: number, l: number) => c.clone().addScaledVector(x, Math.cos(g) * R * s).addScaledVector(z, Math.sin(g) * R * s).addScaledVector(d, l * s), g = k * 1.2566, p = put(e(g - .55, .85, .35), d, .95), q = put(e(g, 1.15, .22), d, 1.05), w = put(e(g + .55, .85, .35), d, .95); b.i.push(o, p, q, o, q, w); } } return bag.own(b.done()); };
+    return [[{ geometry: leaves(26, .92, true), material: leaf }, { geometry: flowers(), material: bloom }], [{ geometry: leaves(12, 1.25, false), material: leaf }, { geometry: flowers(), material: bloom }]];
+  });
+}
 /** sizes the impostor baker needs: [height, width, x-centre] per variant */
-export const FAR_FRAME = { fir: [[13.5, 3.1, 0], [17.5, 3.5, 0], [9.2, 2.5, 0], [15, 2.9, 0]].map(([H, R]) => [H! * 1.02, R! * 2.25, 0]), palm: [[8.4, 1.9, 3.7], [10.6, 3.0, 3.9], [6.2, .7, 3.4], [9.4, -2.4, 3.8]].map(([H, l, R]) => [H! + R! * .75, R! * 2.5, l! * .5]) };
+export const FAR_FRAME = { fir: [[13.5, 3.1, 0], [17.5, 3.5, 0], [9.2, 2.5, 0], [15, 2.9, 0]].map(([H, R]) => [H! * 1.02, R! * 2.25, 0]), palm: [[8.4, 1.9, 3.7], [10.6, 3.0, 3.9], [6.2, .7, 3.4], [9.4, -2.4, 3.8]].map(([H, l, R]) => [H! + R! * .75, R! * 2.5, l! * .5]), broad: BROAD.map(([, H, R]) => [H * 1.04, R * 2.5, 0]) };

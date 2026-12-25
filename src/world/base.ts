@@ -5,9 +5,11 @@ import type { SiteId } from '@/core/types';
 import type { Bag } from './assets';
 import { lit, nanCottage, nanShed, signTex, type Building } from './buildings';
 import type { Dressing } from './dress';
-import { at, bar, bevelCyl, cyl, Kit, rbox } from './kit';
+import { at, bar, bevelCyl, cyl, Kit, rbox as round } from './kit';
 import { propMaterial, type Shared } from './shared';
 import { rng } from './trees';
+/** boards by the hundred: one bevel is enough */
+const rbox = (w: number, h: number, d: number, r = .01, seg = 1) => round(w, h, d, r, seg);
 
 /** chapter 1..5 = how far the company has come; level 0..3 = how far along the work at this site is */
 export interface BaseLook { company: string; chapter: number; level: number; extras: string[] }
@@ -52,7 +54,7 @@ class Builder {
   private async coast(): Promise<void> {
     const { chapter: n, extras: e, company } = this.look, has = (x: string): boolean => e.includes(x);
     this.house(await nanCottage(this.bag), -20.5, 9, .62); this.house(await nanShed(this.bag, company), -8.4, 7.5, .22); this.garden(); this.nan(-3.4, 21);
-    if (n === 1) await this.patio(); if (n >= 2) this.garage(25, -15, -.55, company); if (n >= 3) this.hangar(47, -34, -.6); if (n >= 4) this.highBay(-46, -44, .5, company); if (n >= 5) this.dome(-45, -7, .85, 'STARBASE');
+    if (n === 1) await this.patio(); if (n >= 2) this.garage(25, -15, -.55, company); if (n >= 3) this.hangar(55, -38, -.6); if (n >= 4) this.highBay(-46, -44, .5, company); if (n >= 5) this.dome(-50, -7, .85, 'STARBASE');
     if (has('kettle')) this.kettle(-11.6, 9.6); if (has('bunting')) this.bunting(); if (has('duck')) this.pond(15.5, -7.5); if (has('telescope')) this.observatory(-28, -20, .5); if (has('garden')) this.rockets(-13, -15); if (has('dish')) this.dish(41, -8, 1, -.5); if (has('heli')) this.helipad(44, 14, true); if (has('tank')) this.tanks(66, -20); if (has('tower')) this.tower(35, -62, 48); if (has('ship')) this.ship(24, -62, 42, company); if (has('nan')) this.statue(-7.5, -5.5);
   }
   private async desert(): Promise<void> {
@@ -86,9 +88,6 @@ class Builder {
   /* ---------- the garden ---------- */
   private garden(): void {
     const { bag } = this, wood = bag.paint('#fdfcf6', .55), r = rng(21), soil = bag.paint('#5a3b26', .95), leaf = bag.paint('#4f9a35', .8), leaf2 = bag.paint('#7dbb3f', .8), post = bag.paint('#a9764a', .8);
-    // picket fence, with gaps to walk through
-    const run = (x0: number, z0: number, x1: number, z1: number): void => { const L = Math.hypot(x1 - x0, z1 - z0), n = Math.max(1, Math.round(L / 2)), a = Math.atan2(-(z1 - z0), x1 - x0); for (let i = 0; i < n; i++) { const x = x0 + (x1 - x0) * (i + .5) / n, z = z0 + (z1 - z0) * (i + .5) / n, p = this.spot(x, z, a), w = L / n; for (const y of [.32, .72]) p(wood, new THREE.BoxGeometry(w, .07, .03), at(0, y, 0)); for (let j = 0; j < 9; j++) { const u = -w / 2 + (j + .5) * w / 9; p(wood, new THREE.BoxGeometry(.095, .92, .022), at(u, .48, .028)); p(wood, new THREE.CylinderGeometry(.0672, .0672, .022, 4).rotateX(PI / 2).rotateZ(PI / 4 * 0), at(u, .94, .028)); } p(wood, rbox(.1, 1.12, .1, .015, 1), at(-w / 2, .5, 0)); } const cx = (x0 + x1) / 2, cz = (z0 + z1) / 2; this.box(cx, cz, L / 2, .07, a, 1); };
-    run(-32, -30, -5, -36); run(4, -36, 21, -34); run(-34, -26, -35, 4); run(-35, 12, -34, 34); run(-31, 47, -5, 51); run(5, 51, 28, 47); run(31, 40, 32, 12); if (this.look.chapter < 2) run(32, 4, 24, -31);
     // vegetable beds
     for (let i = 0; i < 3; i++) { const x = -16.5 + i * .35, z = -5.2 - i * 2.1, p = this.spot(x, z, .12); p(post, rbox(3.1, .3, .07, .01), at(0, .12, .62)); p(post, rbox(3.1, .3, .07, .01), at(0, .12, -.62)); p(post, rbox(.07, .3, 1.24, .01), at(1.52, .12, 0)); p(post, rbox(.07, .3, 1.24, .01), at(-1.52, .12, 0)); p(soil, rbox(3, .24, 1.2, .02), at(0, .1, 0)); for (let j = 0; j < 16; j++) { const u = -1.3 + (j % 8) * .37, w = j < 8 ? -.3 : .3; if (i === 0) for (let q = 0; q < 4; q++) p(q % 2 ? leaf : leaf2, new THREE.IcosahedronGeometry(.1 + r() * .05, 1), at(u + (r() - .5) * .12, .28 + r() * .08, w + (r() - .5) * .12)); else if (i === 1) { p(leaf, new THREE.ConeGeometry(.09, .34, 6), at(u, .38, w)); p(bag.paint('#ff7a1f', .6), new THREE.SphereGeometry(.05, 8, 6), at(u, .23, w)); } else { p(post, cyl(.012, .012, .95, 5), at(u, .6, w)); p(leaf, new THREE.IcosahedronGeometry(.13, 1), at(u, .62, w)); p(leaf2, new THREE.IcosahedronGeometry(.1, 1), at(u, .88, w)); for (let q = 0; q < 3; q++) p(bag.paint('#e5352b', .35), new THREE.SphereGeometry(.045, 8, 6), at(u + Math.cos(q * 2.1) * .13, .55 + q * .13, w + Math.sin(q * 2.1) * .13)); } } this.box(x, z, 1.6, .68, .12, .4); }
     // washing line
