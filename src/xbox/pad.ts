@@ -25,8 +25,8 @@ export const items = (root: HTMLElement): HTMLElement[] => [...root.querySelecto
 
 let lit: HTMLElement | null = null;
 export function focus(e: HTMLElement | null, scroll = true): void {
-  if (lit && lit !== e) lit.classList.remove('is-lit'); lit = e; if (!e) return;
-  e.classList.add('is-lit'); e.focus({ preventScroll: true }); if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); const t = top(); if (t) t.last = e;
+  if (lit && lit !== e) { lit.classList.remove('is-lit'); lit.removeAttribute('data-lit'); } lit = e; if (!e) return;
+  e.classList.add('is-lit'); e.setAttribute('data-lit', ''); e.focus({ preventScroll: true }); if (scroll) e.scrollIntoView({ block: 'nearest', inline: 'nearest', behavior: 'smooth' }); const t = top(); if (t) t.last = e;
 }
 export interface Box { left: number; right: number; top: number; bottom: number }
 /** pure, so it can be tested: which box is next in a direction. Things straight ahead win over things off to the side. */
@@ -72,6 +72,7 @@ export function startPad(): void {
   const loop = (now: number): void => {
     requestAnimationFrame(loop); const dt = (now - last) / 1000; last = now; const t = top();
     if (t && (!lit || !lit.isConnected || !t.root!.contains(lit))) { const all = items(t.root!); if (all.length) focus(all.find((x) => x.hasAttribute('data-first')) ?? all[0]!, false); }
+    if (lit?.isConnected && !lit.classList.contains('is-lit')) lit.classList.add('is-lit'); // React rewrites class names when a choice changes; data-lit it leaves alone
     const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g) { prev = []; return; }
     const on = g.buttons.map((q) => q.pressed || q.value > .5); INDEX.forEach((b, i) => { if (on[i] && !prev[i] && !isDir(b)) press(b); });
     const x = g.axes[0] ?? 0, y = g.axes[1] ?? 0, stick = !!t && Math.hypot(x, y) > .55; // out of menus the left stick walks
