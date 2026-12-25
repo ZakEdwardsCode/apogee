@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
 import { Environment } from './environment';
 import { FinishEffect } from './post';
-import { guard, isXbox } from './guard';
+import { guard, isXbox, isXboxApp } from './guard';
 import { autoQuality } from './quality';
 
 export { autoQuality };
@@ -18,7 +18,7 @@ const TIERS: Record<Quality, Tier> = {
   ultra: { ratio: 2, ao: 2, aoSamples: 24, smaa: SMAAPreset.ULTRA, msaa: 4, shafts: true, sharpen: true, floor: 0.6, mp: 8.3 },
 };
 /** a television shows softness, and pixels are cheap next to textures */
-if (isXbox()) TIERS.medium.mp = 2.1;
+if (isXbox() && !isXboxApp()) TIERS.medium.mp = 2.1;
 const FAR = 300000;
 
 export class Engine implements IEngine {

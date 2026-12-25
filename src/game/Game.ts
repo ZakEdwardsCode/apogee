@@ -9,7 +9,7 @@ import { baseLook, strolling } from '@/career/state';
 import { db } from '@/data';
 import { autoQuality, Engine } from '@/render';
 import { gpuName } from '@/render/quality';
-import { guard, isXbox } from '@/render/guard';
+import { guard, isXbox, isXboxApp } from '@/render/guard';
 import { setUiSound, toast } from '@/ui/kit';
 import { freshAnalysis, startAnalysis } from './analysis';
 import { CameraOperator } from './camera/Shot';
@@ -141,7 +141,7 @@ export class Game {
   /** a console starts light; once it has run smoothly for a while it gets the better picture */
   private climb(raw: number): void {
     if (this.climbed || !isXbox() || get().settings.quality !== 'auto' || useShell.getState().cover !== 'clear') return; this.smooth = raw < 1 / 45 ? this.smooth + raw : Math.max(0, this.smooth - raw * 3); if (this.smooth < 6) return;
-    this.climbed = true; const q = guard.cap('medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
+    this.climbed = true; const q = guard.cap(isXboxApp() ? 'ultra' : 'medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
   }
   dispose(): void { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.site?.dispose(); this.shop?.dispose(); this.character?.dispose(); this.input.dispose(); this.engine.dispose(); void THREE; void this.siteLoad; void this.fresh; }
 }

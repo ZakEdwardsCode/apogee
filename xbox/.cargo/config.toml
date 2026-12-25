@@ -1,0 +1,11 @@
+# builds on Linux: apt install mingw-w64 osslsigncode; rustup toolchain install nightly -c rust-src; then python3 pack.py
+[build]
+target = "x86_64-uwp-windows-gnu"
+
+[unstable]
+build-std = ["std", "panic_abort"]
+build-std-features = ["compiler-builtins-mem"]
+
+[target.x86_64-uwp-windows-gnu]
+linker = "x86_64-w64-mingw32-gcc"
+rustflags = ["-Clink-arg=-nodefaultlibs", "-Clink-arg=-Wl,--major-subsystem-version,10,--major-os-version,10,--start-group", "-Clink-arg=-lmingw32", "-Clink-arg=-lmingwex", "-Clink-arg=-lgcc_eh", "-Clink-arg=-lgcc", "-Clink-arg=-lucrtapp", "-Clink-arg=-lwindowsapp", "-Clink-arg=-lkernel32", "-Clink-arg=-Wl,--end-group"]

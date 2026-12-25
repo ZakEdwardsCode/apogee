@@ -4,6 +4,8 @@ import type { Quality } from '@/core/contracts';
 const KEY = 'apogee.gpu2', TIERS: Quality[] = ['low', 'medium', 'high', 'ultra'], DAY = 864e5;
 interface Kept { /** never above this */ max?: Quality; /** smaller textures as well */ lite?: boolean; at?: number; /** set while something big is loading */ busy?: Quality; /** times of the latest drops */ drops?: number[] }
 export const isXbox = (ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean => /Xbox/i.test(ua);
+/** our own app on the console: it has the whole machine, unlike the browser there */
+export const isXboxApp = (ua = typeof navigator === 'undefined' ? '' : navigator.userAgent): boolean => /ApogeeXbox/.test(ua);
 const read = (): Kept => { try { return JSON.parse(localStorage.getItem(KEY) ?? '{}') as Kept; } catch { return {}; } };
 const write = (k: Kept): void => { try { localStorage.setItem(KEY, JSON.stringify(k)); } catch { /* private mode */ } };
 /** pure, so it can be tested: what to allow after a drop at `q` */
@@ -16,7 +18,7 @@ export const guard = {
   dropped(q: Quality): void { write(stepDown(read(), q, Date.now())); },
   cap(q: Quality): Quality { const m = read().max; return m && TIERS.indexOf(m) < TIERS.indexOf(q) ? m : q; },
   /** a device with little room: keep one place in memory at a time */
-  lean(): boolean { return isXbox() || !!read().max; },
+  lean(): boolean { return (isXbox() && !isXboxApp()) || !!read().max; },
   /** longest side of a picture on the graphics chip, or 0 for no limit */
   textures(): number { return read().lite ? 512 : guard.lean() ? 1024 : 0; },
   /** dropped in the last few minutes: browsers then refuse new pictures for a while */

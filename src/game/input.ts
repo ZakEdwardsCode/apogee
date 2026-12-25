@@ -1,5 +1,6 @@
 /** Keyboard, mouse, gamepad and touch folded into one small state. */
 import { on } from '@/core/store';
+import { padPointer } from './padPointer';
 
 const typing = (e: Event): boolean => { const t = e.target as HTMLElement | null; return !!t && (t.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(t.tagName)); };
 
@@ -56,7 +57,7 @@ export class Input {
   releaseLock(): void { if (this.locked) document.exitPointerLock(); }
 
   poll(dt: number): void {
-    this.lookIdle += dt; const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g) { this.pad.x = this.pad.y = 0; return; }
+    this.lookIdle += dt; const g = navigator.getGamepads?.().find((p) => p?.connected); if (!g || padPointer.on) { this.pad.x = this.pad.y = 0; this.padPrev = g?.buttons.map((x) => x.pressed) ?? []; return; }
     const dz = (v: number): number => Math.abs(v) < 0.16 ? 0 : (v - Math.sign(v) * 0.16) / 0.84; const b = (i: number): boolean => !!g.buttons[i]?.pressed, hit = (i: number): boolean => b(i) && !this.padPrev[i];
     this.pad.x = dz(g.axes[0] ?? 0); this.pad.y = -dz(g.axes[1] ?? 0); this.pad.run = b(10) || b(5) || b(7);
     const lx = dz(g.axes[2] ?? 0), ly = dz(g.axes[3] ?? 0); if (lx || ly) { this.dx += lx * Math.abs(lx) * 2.8 * dt; this.dy += ly * Math.abs(ly) * 2 * dt; this.lookIdle = 0; }
