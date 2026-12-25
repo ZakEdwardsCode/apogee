@@ -9,7 +9,7 @@ import { baseLook, strolling } from '@/career/state';
 import { db } from '@/data';
 import { autoQuality, Engine } from '@/render';
 import { gpuName } from '@/render/quality';
-import { guard, isXbox, isXboxApp } from '@/render/guard';
+import { cramped, guard, isXbox, isXboxApp } from '@/render/guard';
 import { setUiSound, toast } from '@/ui/kit';
 import { freshAnalysis, startAnalysis } from './analysis';
 import { CameraOperator } from './camera/Shot';
@@ -141,16 +141,17 @@ export class Game {
   /** a console starts light; once it has run smoothly for a while it gets the better picture */
   private climb(raw: number): void {
     if (this.climbed || !isXbox() || get().settings.quality !== 'auto' || useShell.getState().cover !== 'clear') return; this.smooth = raw < 1 / 45 ? this.smooth + raw : Math.max(0, this.smooth - raw * 3); if (this.smooth < 6) return;
-    this.climbed = true; const q = guard.cap(isXboxApp() ? 'ultra' : 'medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
+    this.climbed = true; const q = guard.cap(cramped() ? 'low' : isXboxApp() ? 'ultra' : 'medium'); if (TIERS.indexOf(q) > TIERS.indexOf(this.engine.quality)) { guard.mark('climb'); guard.busy(q); this.stable = 0; this.quality(q); }
   }
   dispose(): void { cancelAnimationFrame(this.raf); this.off.forEach((f) => f()); this.site?.dispose(); this.shop?.dispose(); this.character?.dispose(); this.input.dispose(); this.engine.dispose(); void THREE; void this.siteLoad; void this.fresh; }
 }
 /** The browser took the picture away. Say so, wait until it will give it back, and open again. */
 export function comeBack(): void {
   const console_ = isXbox(), t0 = Date.now(), say = (title: string, text: string, reload = false): void => useShell.setState({ error: { title, text, reload } });
+  if (isXboxApp() && (cramped() || guard.looping())) { say(cramped() ? 'The Xbox needs one setting' : 'The picture keeps dropping out', cramped() ? 'It is only giving the game a little memory. Go back to Dev Home, highlight Apogee, press the View button, choose View details and change App to Game. Then open it again.' : 'Press the Xbox button, highlight Apogee, press Menu, then Quit. Then open it again. Your game is saved.', true); return; }
   if (guard.looping()) { say('The picture keeps dropping out', console_ ? 'Close Edge completely: press the Xbox button, highlight Edge, press Menu, then Quit. Then open the game again.' : 'Close other tabs and apps, then start again. Your game is saved.', true); return; }
-  say('Getting the picture back', 'It dropped out, so the game is opening again. This can take up to three minutes. Your game is saved.');
-  const again = (): void => { if (canDraw()) { location.reload(); return; } if (Date.now() - t0 > 200_000) { say('The browser needs a restart', console_ ? 'Press the Xbox button, highlight Edge, press Menu, then Quit. Open Edge and the game again. Your game is saved.' : 'Close the browser completely, then open the game again. Your game is saved.', true); return; } setTimeout(again, 5000); };
+  say('Getting the picture back', 'It dropped out, so the game is opening again. ' + (isXboxApp() ? '' : 'This can take up to three minutes. ') + 'Your game is saved.');
+  const again = (): void => { if (canDraw()) { location.reload(); return; } if (Date.now() - t0 > 200_000) { say(isXboxApp() ? 'The game needs a restart' : 'The browser needs a restart', isXboxApp() ? 'Press the Xbox button, highlight Apogee, press Menu, then Quit. Then open it again. Your game is saved.' : console_ ? 'Press the Xbox button, highlight Edge, press Menu, then Quit. Open Edge and the game again. Your game is saved.' : 'Close the browser completely, then open the game again. Your game is saved.', true); return; } setTimeout(again, 5000); };
   setTimeout(again, 1500);
 }
 /** does this browser have what the picture needs? */

@@ -8,8 +8,9 @@ mod log;
 use std::{cell::RefCell, time::{Duration, Instant}};
 use windows::{
     core::{implement, Interface, Ref, Result, HSTRING},
-    ApplicationModel::{Activation::IActivatedEventArgs, Core::{CoreApplication, CoreApplicationView, IFrameworkView, IFrameworkViewSource, IFrameworkViewSource_Impl, IFrameworkView_Impl}},
+    ApplicationModel::{Package, Activation::IActivatedEventArgs, Core::{CoreApplication, CoreApplicationView, IFrameworkView, IFrameworkViewSource, IFrameworkViewSource_Impl, IFrameworkView_Impl}},
     Foundation::{Rect, TypedEventHandler},
+    System::MemoryManager,
     UI::{Color, Composition::{CompositionTarget, Compositor, ContainerVisual}, Core::{BackRequestedEventArgs, CoreProcessEventsOption, CoreWindow, SystemNavigationManager, WindowSizeChangedEventArgs}, Popups::MessageDialog, ViewManagement::{ApplicationView, ApplicationViewBoundsMode, ApplicationViewScaling}},
 };
 use windows_future::{AsyncStatus, IAsyncOperation};
@@ -17,9 +18,13 @@ use wv2::Microsoft::Web::WebView2::Core::*;
 
 const HOME: &str = "https://apogee-rocket.vercel.app/?app=xbox";
 /// The chip here is ours alone, so let the picture use it and do not take a long load for a hang.
-const FLAGS: &str = "--disable-gpu-watchdog --disable-gpu-process-crash-limit --ignore-gpu-blocklist --force-gpu-mem-available-mb=3072 --force_high_performance_gpu --autoplay-policy=no-user-gesture-required";
+const FLAGS: &str = "--disable-domain-blocking-for-3d-apis --disable-gpu-watchdog --disable-gpu-process-crash-limit --ignore-gpu-blocklist --force-gpu-mem-available-mb=3072 --force_high_performance_gpu --autoplay-policy=no-user-gesture-required";
 const OFFLINE: &str = "<body style='margin:0;height:100vh;display:grid;place-content:center;text-align:center;font:32px Segoe UI,sans-serif;background:#8ec5ff;color:#14213d'><h1>APOGEE could not reach the internet</h1><p>Check the Xbox is online. Trying again in ten seconds.</p><script>setTimeout(()=>location.href='https://apogee-rocket.vercel.app/?app=xbox',10000)</script>";
 
+/// How much memory the console gives us, and how much is used, in MB. An App gets 1000 and a Game 5000.
+fn memory() -> (u64, u64) { (MemoryManager::AppMemoryUsageLimit().unwrap_or(0) >> 20, MemoryManager::AppMemoryUsage().unwrap_or(0) >> 20) }
+/// Tells the page how much room there is, so it can choose its picture.
+fn home() -> String { format!("{HOME}&room={}", memory().0) }
 /// Waits on this thread while still answering the window.
 fn wait<T: windows::core::RuntimeType + 'static>(w: &CoreWindow, op: &IAsyncOperation<T>, what: &str) -> std::result::Result<T, String> {
     let (d, t) = (w.Dispatcher().map_err(|e| e.to_string())?, Instant::now());
@@ -56,7 +61,7 @@ fn open(w: &CoreWindow) -> std::result::Result<Screen, String> {
     let v = c.CoreWebView2().map_err(s("page"))?;
     if let Ok(q) = v.Settings() {
         let _ = q.SetAreDefaultContextMenusEnabled(false); let _ = q.SetIsStatusBarEnabled(false); let _ = q.SetIsZoomControlEnabled(false); let _ = q.SetAreBrowserAcceleratorKeysEnabled(false);
-        if let Ok(ua) = q.UserAgent() { let _ = q.SetUserAgent(&HSTRING::from(format!("{ua} ApogeeXbox/1"))); }
+        if let Ok(ua) = q.UserAgent() { let _ = q.SetUserAgent(&HSTRING::from(format!("{ua} ApogeeXbox/2"))); }
     }
     let _ = v.NavigationCompleted(&TypedEventHandler::new(|v: Ref<CoreWebView2>, e: Ref<CoreWebView2NavigationCompletedEventArgs>| -> Result<()> {
         if let Some(e) = e.as_ref() { log::note(format!("page loaded {:?} {:?}", e.IsSuccess(), e.WebErrorStatus().map(|x| x.0))); }
@@ -64,10 +69,14 @@ fn open(w: &CoreWindow) -> std::result::Result<Screen, String> {
         Ok(())
     }));
     let _ = v.ProcessFailed(&TypedEventHandler::new(|v: Ref<CoreWebView2>, e: Ref<CoreWebView2ProcessFailedEventArgs>| -> Result<()> {
-        if let (Some(v), Some(e)) = (v.as_ref(), e.as_ref()) { let k = e.ProcessFailedKind()?; log::note(format!("process failed {} {:?} {:?}", k.0, e.Reason().map(|x| x.0), e.ExitCode())); if k == CoreWebView2ProcessFailedKind::RenderProcessExited { v.Navigate(&HSTRING::from(format!("{HOME}&failed={}", k.0)))?; } }
+        if let (Some(v), Some(e)) = (v.as_ref(), e.as_ref()) { let k = e.ProcessFailedKind()?; log::note(format!("memory {:?}, process failed {} {:?} {:?}", memory(), k.0, e.Reason().map(|x| x.0), e.ExitCode())); if k == CoreWebView2ProcessFailedKind::RenderProcessExited { v.Navigate(&HSTRING::from(format!("{}&failed={}", home(), k.0)))?; } }
         Ok(())
     }));
-    v.Navigate(&HSTRING::from(HOME)).map_err(s("open"))?;
+    // the pictures, models and land are in the app; the page asks for them under this name
+    let files = Package::Current().and_then(|p| p.InstalledLocation()).and_then(|f| f.Path()).and_then(|p| v.SetVirtualHostNameToFolderMapping(&HSTRING::from("apogee.example"), &HSTRING::from(format!("{p}\\game")), CoreWebView2HostResourceAccessKind::Allow));
+    log::note(format!("files {files:?}, memory {:?}", memory()));
+    std::thread::spawn(|| for s in [10, 10, 20, 40, 120] { std::thread::sleep(Duration::from_secs(s)); log::note(format!("memory {:?}", memory())); });
+    v.Navigate(&HSTRING::from(home())).map_err(s("open"))?;
     let _ = c.MoveFocus(CoreWebView2MoveFocusReason::Programmatic);
     log::note("page asked for");
     Ok(Screen { page: c, layer, _root: root, _target: target, _host: host })

@@ -1,6 +1,6 @@
 import type * as THREE from 'three';
 import type { Quality } from '@/core/contracts';
-import { guard, isXbox, isXboxApp } from './guard';
+import { cramped, guard, isXbox, isXboxApp } from './guard';
 
 /** Name the browser gives the graphics chip, or '' when it will not say. */
 export function gpuName(gl: WebGL2RenderingContext | WebGLRenderingContext): string {
@@ -19,7 +19,7 @@ function pick(source?: THREE.WebGLRenderer | string): Quality {
     n = gpuName(gl); gl.getExtension('WEBGL_lose_context')?.loseContext();
   }
   const mobile = typeof navigator !== 'undefined' && /Android|iPhone|iPad|Mobile/i.test(navigator.userAgent);
-  if (isXboxApp()) return 'high';
+  if (isXboxApp()) return cramped() ? 'low' : 'high';
   if (isXbox()) return 'low'; // its browser is given little room: start light, Game.climb() turns it up
   if (/swiftshader|llvmpipe|software|basic render/i.test(n)) return 'low';
   if (/RTX\s*(30[78]0|40[6-9]0|50[6-9]0)|RX\s*(6[89]\d0|7[789]\d0|90\d0)|M[1-9]\s*(Max|Ultra)/i.test(n)) return 'ultra';

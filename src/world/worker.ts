@@ -94,17 +94,21 @@ function detail(site: SiteId): Uint16Array {
   for (let z = 0; z < DN; z++) for (let x = 0; x < DN; x++) { const q = z * DN + x, m = DN - 1; out[q * 4] = half(g[q]!); out[q * 4 + 1] = half((g[z * DN + ((x + 1) & m)]! - g[z * DN + ((x - 1) & m)]!) * k); out[q * 4 + 2] = half((g[((z + 1) & m) * DN + x]! - g[((z - 1) & m) * DN + x]!) * k); out[q * 4 + 3] = half(1); }
   return out;
 }
+/** the console's own copy when it has one, else the website's */
+let host = '', mine = new Set<string>();
+async function get(url: string): Promise<Response> { const p = new URL(url).pathname; if (mine.has(p)) try { const r = await fetch(host + p); if (r.ok) return r; } catch { /* the website has it too */ } return fetch(url); }
 async function pixels(url: string, w: number, h: number): Promise<Uint8ClampedArray> {
-  const r = await fetch(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
+  const r = await get(url); if (!r.ok) throw new Error(`${url}: ${r.status}`);
   const bm = await createImageBitmap(await r.blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), c = new OffscreenCanvas(w, h), x = c.getContext('2d', { willReadFrequently: true })!; x.drawImage(bm, 0, 0, w, h); bm.close(); return x.getImageData(0, 0, w, h).data;
 }
 self.onmessage = async (ev: MessageEvent) => {
-  const m = ev.data as { id: number; op: string; site: SiteId; base: string; sun: [number, number, number]; layers: string[]; size: number };
+  const m = ev.data as { id: number; op: string; site: SiteId; base: string; sun: [number, number, number]; layers: string[]; size: number; here: { host: string; files: string[] } };
+  host = m.here.host; if (mine.size !== m.here.files.length) mine = new Set(m.here.files);
   try {
     if (m.op === 'heights') {
-      const dir = `${m.base}terrain/${m.site}/`; meta = await (await fetch(dir + 'meta.json')).json() as Meta; H = new Float32Array(N * N * 5);
+      const dir = `${m.base}terrain/${m.site}/`; meta = await (await get(dir + 'meta.json')).json() as Meta; H = new Float32Array(N * N * 5);
       await Promise.all([0, 1, 2, 3, 4].map(async l => {
-        const r = await fetch(`${dir}h${l}.bin`); if (!r.ok) throw new Error('heights ' + r.status); const b = await gunzip(await r.arrayBuffer()), n2 = N * N, q = new Int32Array(n2), mn = meta.min[l]!, st = meta.step[l]!, o = l * n2;
+        const r = await get(`${dir}h${l}.bin`); if (!r.ok) throw new Error('heights ' + r.status); const b = await gunzip(await r.arrayBuffer()), n2 = N * N, q = new Int32Array(n2), mn = meta.min[l]!, st = meta.step[l]!, o = l * n2;
         for (let i = 0; i < n2; i++) { const zz = b[i]! | (b[n2 + i]! << 8), e = zz & 1 ? -((zz + 1) >> 1) : zz >> 1, x = i & (N - 1), p = i < N ? (x ? q[i - 1]! : 0) : x ? q[i - 1]! + q[i - N]! - q[i - N - 1]! : q[i - N]!; const v = (p + e) & 65535; q[i] = v; H[o + i] = v * st + mn; }
       }));
       ao = occlusion(); const nrm = normals(), det = detail(m.site), hc = H.slice();

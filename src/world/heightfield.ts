@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import type { SiteId } from '@/core/types';
 import type { Meta } from './worker';
 export const N = 1024, DN = 512, DTILE = 64, LEVELS = 5;
+import { here } from '@/data/local';
 export const ASSETS = `${import.meta.env.BASE_URL}assets/world/`;
 /** circles where the ground is smoothed flat: x, z, inner radius, outer radius */
 export type Pad = [number, number, number, number];
@@ -15,7 +16,7 @@ export class HeightField {
     this.w.onmessage = e => { const p = this.wait.get(e.data.id); if (!p) return; this.wait.delete(e.data.id); if (e.data.error) p[1](new Error(e.data.error)); else p[0](e.data); };
     this.w.onerror = e => { for (const p of this.wait.values()) p[1](new Error(e.message)); this.wait.clear(); };
   }
-  call<T>(op: string, extra: object = {}): Promise<T> { const id = ++this.seq; return new Promise<T>((res, rej) => { this.wait.set(id, [res, rej]); this.w.postMessage({ id, op, site: this.site, base: new URL(ASSETS, location.href).href, ...extra }); }); }
+  call<T>(op: string, extra: object = {}): Promise<T> { const id = ++this.seq; return new Promise<T>((res, rej) => { this.wait.set(id, [res, rej]); this.w.postMessage({ id, op, site: this.site, base: new URL(ASSETS, location.href).href, here, ...extra }); }); }
   async load(): Promise<void> {
     const r = await this.call<{ heights: Float32Array; normals: Uint16Array; detail: Uint16Array; meta: Meta }>('heights');
     this.heights = r.heights; this.normals = r.normals; this.detailHalf = r.detail; this.meta = r.meta; for (let i = 0; i < DN * DN; i++) this.detail[i] = THREE.DataUtils.fromHalfFloat(r.detail[i * 4]!);

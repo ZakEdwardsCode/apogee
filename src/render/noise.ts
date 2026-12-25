@@ -1,3 +1,4 @@
+import { local } from '@/data/local';
 import * as THREE from 'three';
 import { FS_VERT, FullscreenPass } from './fullscreen';
 
@@ -53,7 +54,7 @@ export function loadNoise(url: string): NoiseSet & { load(): Promise<void> } {
   const flat = new THREE.DataTexture(new Uint8Array(4), 1, 1, THREE.RGBAFormat); flat.wrapS = flat.wrapT = THREE.RepeatWrapping; flat.minFilter = THREE.LinearMipmapLinearFilter; flat.magFilter = THREE.LinearFilter; flat.anisotropy = 8; flat.generateMipmaps = true; flat.needsUpdate = true;
   let job: Promise<void> | null = null;
   const work = async (): Promise<void> => {
-    const res = await fetch(url); if (!res.ok || !res.body) throw new Error('noise ' + res.status);
+    const res = await fetch(local(url)); if (!res.ok || !res.body) throw new Error('noise ' + res.status);
     const d = new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), n = SIDE ** 3 + FLAT * FLAT; if (d.length !== n * 4) throw new Error('noise size');
     const px = new Uint8Array(n * 4); for (let c = 0; c < 4; c++) { let v = 0; for (let i = 0, o = c * n; i < n; i++) { v = v + d[o + i]! & 255; px[i * 4 + c] = v; } }
     vol.dispose(); vol.image = { data: px.subarray(0, SIDE ** 3 * 4), width: SIDE, height: SIDE, depth: SIDE }; vol.needsUpdate = true;

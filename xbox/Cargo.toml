@@ -1,6 +1,6 @@
 [package]
 name = "apogee"
-version = "1.0.6"
+version = "1.0.7"
 edition = "2021"
 
 [dependencies]
@@ -11,7 +11,7 @@ windows-numerics = "0.3"
 
 [dependencies.windows]
 version = "0.62"
-features = ["ApplicationModel_Activation", "ApplicationModel_Core", "ApplicationModel_DataTransfer_DragDrop_Core", "Foundation_Collections", "Globalization", "Graphics_Printing", "Media_Protection_PlayReady", "Security_Cryptography_Certificates", "Storage_Streams", "System", "UI_Composition", "UI_Core", "UI_Input", "UI_Popups", "UI_ViewManagement", "Web_Http", "Web_Http_Headers", "Storage", "Storage_Search"]
+features = ["ApplicationModel_Activation", "ApplicationModel_Core", "ApplicationModel_DataTransfer_DragDrop_Core", "Foundation_Collections", "Globalization", "Graphics_Printing", "Media_Protection_PlayReady", "Security_Cryptography_Certificates", "Storage_Streams", "System", "UI_Composition", "UI_Core", "UI_Input", "UI_Popups", "UI_ViewManagement", "Web_Http", "Web_Http_Headers", "Storage", "Storage_Search", "System"]
 
 [profile.release]
 panic = "abort"
