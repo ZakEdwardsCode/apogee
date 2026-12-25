@@ -1,12 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <Package xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10" xmlns:uap="http://schemas.microsoft.com/appx/manifest/uap/windows10" IgnorableNamespaces="uap">
-  <Identity Name="ApogeeRocket" Publisher="CN=Apogee" Version="1.0.0.4" ProcessorArchitecture="x64" />
-  <Properties><DisplayName>Apogee 4</DisplayName><PublisherDisplayName>Apogee</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
+  <Identity Name="ApogeeRocket" Publisher="CN=Apogee" Version="1.0.0.5" ProcessorArchitecture="x64" />
+  <Properties><DisplayName>Apogee 5</DisplayName><PublisherDisplayName>Apogee</PublisherDisplayName><Logo>Assets\StoreLogo.png</Logo></Properties>
   <Dependencies><TargetDeviceFamily Name="Windows.Universal" MinVersion="10.0.17763.0" MaxVersionTested="10.0.26100.0" /></Dependencies>
   <Resources><Resource Language="en-GB" /></Resources>
   <Applications>
     <Application Id="App" Executable="apogee.exe" EntryPoint="Apogee.App">
-      <uap:VisualElements DisplayName="Apogee 4" Description="Build rockets, take on jobs, and grow from a shed to a starbase." BackgroundColor="#8ec5ff" Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png">
+      <uap:VisualElements DisplayName="Apogee 5" Description="Build rockets, take on jobs, and grow from a shed to a starbase." BackgroundColor="#8ec5ff" Square150x150Logo="Assets\Square150.png" Square44x44Logo="Assets\Square44.png">
         <uap:DefaultTile Wide310x150Logo="Assets\Wide310.png" Square310x310Logo="Assets\Square310.png" Square71x71Logo="Assets\Square71.png" />
         <uap:SplashScreen Image="Assets\Splash.png" BackgroundColor="#8ec5ff" />
       </uap:VisualElements>

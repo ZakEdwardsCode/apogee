@@ -6,3 +6,8 @@ EncodePointer
 DecodePointer
 AreFileApisANSI
 IsProcessorFeaturePresent
+IsThreadAFiber
+FlsAlloc
+FlsFree
+FlsSetValue
+GetFileInformationByHandleEx
