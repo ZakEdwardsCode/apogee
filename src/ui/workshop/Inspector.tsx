@@ -1,15 +1,15 @@
 /** Right-hand panel: everything you can change about the selected part. Essentials first, the rest behind "More". */
-import { useMemo, useState, type ReactNode } from 'react';
+import { useContext, useMemo, useState, type ReactNode } from 'react';
 import { editDesign, set, useGame } from '@/core/store';
 import { MATERIALS, PROPELLANTS, makeStage } from '@/core/defaults';
 import type { ChuteDesign, FinDesign, FinPlanform, FinSection, GrainShape, MaterialId, NoseShape, PartRef, PatternId, PayloadType, PropellantId, RocketDesign, StageDesign } from '@/core/types';
-import { Button, Icon, IconButton, LineChart, More, PartTag, PickGrid, Segmented, Slider, Stat, Swatches, TextField, Toggle, cx, openEquation, quantityColour, toast, uiSound, useEquationBus, useFormat } from '@/ui/kit';
+import { Icon, IconButton, LineChart, PartTag, cx, openEquation, quantityColour, toast, uiSound, useEquationBus, useFormat } from '@/ui/kit';
 import { useLearnContext } from '@/learn/context';
 import { PidResponse } from '@/learn/diagrams';
 import { ChuteArt, FinArt, GrainArt, MaterialArt, NoseArt, PatternArt, PayloadArt, PropellantArt, SectionArt } from './art';
 import { BAY, lockOn } from '@/career/parts';
 import { useCareer } from '@/career/state';
-import { FinEditor } from './FinEditor';
+import { Aside, Button, FinEditor, More, PickGrid, Segmented, SkinCtx, Slider, Stat, Swatches, TextField, Toggle } from './skin';
 import { finsLike, maxGrainLength, maxMotorDiameter, minBodyDiameter } from './limits';
 import { undo, useBench } from './state';
 
@@ -77,7 +77,7 @@ export function scaleDesign(x: RocketDesign, k: number): void {
   // drag area has to follow weight, so canopies grow faster than the rocket
   if (x.recovery.main) x.recovery.main.diameter *= k ** 1.5; if (x.recovery.drogue) x.recovery.drogue.diameter *= k ** 1.5;
 }
-const Resize = (): ReactNode => <div className="ws-resize"><span>Whole rocket</span><Button size="s" icon="minus" onClick={() => edit((x) => scaleDesign(x, 1 / 1.1))}>10%</Button><Button size="s" icon="plus" onClick={() => edit((x) => scaleDesign(x, 1.1))}>10%</Button></div>;
+const Resize = (): ReactNode => { const Tv = useContext(SkinCtx)?.Resize; return Tv ? <Tv onChange={(k) => edit((x) => scaleDesign(x, k))} /> : <div className="ws-resize"><span>Whole rocket</span><Button size="s" icon="minus" onClick={() => edit((x) => scaleDesign(x, 1 / 1.1))}>10%</Button><Button size="s" icon="plus" onClick={() => edit((x) => scaleDesign(x, 1.1))}>10%</Button></div>; };
 
 function Fins({ d, i }: { d: RocketDesign; i: number }): ReactNode {
   const s = d.stages[i], f = s.fins, D = s.body.diameter; const more = useOpenFor('fins.rootChord', 'fins.tipChord', 'fins.sweep', 'fins.cant', 'fins.offset', 'fins.material'); const ed = (fn: (f: FinDesign) => void): void => edit((x) => { const t = x.stages[i].fins; if (t) fn(t); });
@@ -85,7 +85,7 @@ function Fins({ d, i }: { d: RocketDesign; i: number }): ReactNode {
   if (!f) return <div className="ws-empty"><p>No fins on this stage. Without them, or a steering nozzle, air will flip the rocket round.</p><Button variant="primary" icon="plus" onClick={() => edit((x) => { x.stages[i].fins = finsLike(x.stages[i]); })}>Add fins</Button></div>;
   return <>
     <PickGrid lock="fin" label="Shape" options={PLANFORMS} columns={5} value={f.planform} onChange={(p) => ed((t) => { t.planform = p; if (p === 'swept' && t.sweep < t.rootChord * 0.7) t.sweep = t.rootChord; if (p === 'trapezoid' && t.sweep > t.rootChord) t.sweep = t.rootChord * 0.5; if (p === 'grid') t.rootChord = Math.min(t.rootChord, D * 0.8); if ((p === 'trapezoid' || p === 'swept') && t.tipChord < t.rootChord * 0.1) t.tipChord = t.rootChord * 0.4; })} draw={(id, on) => <FinArt planform={id} on={on} />} />
-    <FinEditor stage={s} fin={f} onChange={ed} />
+    <Aside><FinEditor stage={s} fin={f} onChange={ed} /></Aside>
     <Slider id="fins.span" label="Span" quantity="small" value={f.span} min={D * 0.15} max={D * 4} sweet={[D * 0.8, D * 1.6]} onChange={(v) => ed((t) => { t.span = v; })} eq="cp" stage={i} hint="Reaching further out steadies the rocket more than anything else." />
     <Spot id="fins.count"><Segmented showLabel label="How many" options={(['3', '4', '5', '6', '8'] as const).map((x) => ({ id: x, label: x }))} value={String(f.count) as '3'} onChange={(v) => ed((t) => { t.count = Number(v); })} /></Spot>
     <Slider id="fins.thickness" label="Thickness" quantity="small" value={f.thickness} min={0.0008} max={Math.max(0.012, D * 0.12)} step={0.0001} onChange={(v) => ed((t) => { t.thickness = v; })} eq="flutter" stage={i} hint={flutter && flutter < 9e4 && vmax ? <FlutterNote safe={flutter} v={vmax} /> : 'Thicker fins stay stiff at speed but weigh and drag more.'} />
@@ -117,9 +117,9 @@ function Motor({ d, i }: { d: RocketDesign; i: number }): ReactNode {
   const c = a?.motor; const series = useMemo(() => (c ? [...(before && Math.abs(before.totalImpulse - c.totalImpulse) > c.totalImpulse * 0.004 ? [{ id: 'b', label: 'Before', x: before.t, y: before.thrust, colour: '#8b98b3', dash: true }] : []), { id: 'n', label: 'Now', x: c.t, y: c.thrust, colour: quantityColour('thrust').fill, area: true }] : []), [c, before]);
   const solid = m.propellant !== 'hybrid';
   return <>
-    {c && <div className="ws-motor"><div className="ws-class"><b>{c.letterClass}</b><span>{s.cluster > 1 ? `${s.cluster} of these` : 'motor class'}</span></div><PressureGauge peak={c.peakPressure} burst={c.burstPressure} /></div>}
+    <Aside>{c && <div className="ws-motor"><div className="ws-class"><b>{c.letterClass}</b><span>{s.cluster > 1 ? `${s.cluster} of these` : 'motor class'}</span></div><PressureGauge peak={c.peakPressure} burst={c.burstPressure} /></div>}
     {c && <LineChart series={series} yQuantity="force" height={138} title="Thrust" table={false} />}
-    {c && <div className="ws-row3"><Stat size="s" label="Average" quantity="force" value={c.avgThrust} eq="thrust" stage={i} /><Stat size="s" label="Burns for" quantity="time" value={c.burnTime} eq="impulse" stage={i} /><Stat size="s" label="Total push" quantity="impulse" value={c.totalImpulse} eq="impulse" stage={i} /></div>}
+    {c && <div className="ws-row3"><Stat size="s" label="Average" quantity="force" value={c.avgThrust} eq="thrust" stage={i} /><Stat size="s" label="Burns for" quantity="time" value={c.burnTime} eq="impulse" stage={i} /><Stat size="s" label="Total push" quantity="impulse" value={c.totalImpulse} eq="impulse" stage={i} /></div>}</Aside>
     <Spot id="motor.propellant"><PickGrid lock="fuel" label="Propellant" columns={3} options={(Object.keys(PROPELLANTS) as PropellantId[]).map((id) => ({ id, label: PROPELLANTS[id].name, note: PROPELLANTS[id].blurb }))} value={m.propellant} onChange={(p) => em((t) => { t.propellant = p; })} draw={(id) => <PropellantArt id={id} />} /></Spot>
     <PickGrid lock="grain" label="Core shape" columns={4} options={GRAINS} value={m.grain} onChange={(g) => em((t) => { t.grain = g; })} draw={(id, on) => <GrainArt grain={id} on={on} />} />
     <Slider id="motor.diameter" label="Width" quantity="small" log value={m.diameter} min={0.01} max={Math.max(0.6, mx)} limitMax={mx} limitText={`${s.cluster > 1 ? 'Each motor' : 'The motor'} has to fit inside the ${F(s.body.diameter, 'small').text} body. Widen the body for more.`} onChange={(v) => em((t) => { const k = v / t.diameter; t.diameter = v; t.coreDiameter *= k; })} eq="impulse" stage={i} />
@@ -139,7 +139,7 @@ function Recovery({ d }: { d: RocketDesign }): ReactNode {
   const r = d.recovery; const v = useGame((g) => g.analysis?.predicted.landingSpeed); const D = d.stages[d.stages.length - 1].body.diameter; const more = useOpenFor('recovery.mainShape'); const shapes = (['hemispherical', 'cruciform', 'toroidal'] as const).map((id) => ({ id, label: { hemispherical: 'Dome', cruciform: 'Cross', toroidal: 'Ring' }[id], note: { hemispherical: 'Good grip, swings a little.', cruciform: 'Less grip, falls very straight.', toroidal: 'The most grip for its size.' }[id] }));
   const big = Math.max(4, Math.min(40, D * 60)); const mk = (k: number, a: string, b: string, shape: ChuteDesign['shape']): ChuteDesign => ({ diameter: Math.max(0.2, D * k), shape, colourA: a, colourB: b });
   return <>
-    {v !== undefined && <Stat label="Landing speed" quantity="speed" value={v} eq="terminalVelocity" note={v < 7.5 ? 'Soft enough for an egg.' : v < 15 ? 'A bump. Fine for the rocket, not for an egg.' : 'Too fast. Something will break.'} />}
+    <Aside>{v !== undefined && <Stat label="Landing speed" quantity="speed" value={v} eq="terminalVelocity" note={v < 7.5 ? 'Soft enough for an egg.' : v < 15 ? 'A bump. Fine for the rocket, not for an egg.' : 'Too fast. Something will break.'} />}</Aside>
     <Toggle label="Main parachute" hint="The big one, for a gentle landing" checked={!!r.main} onChange={(on) => edit((x) => { x.recovery.main = on ? mk(19, '#ff5a1f', '#ffffff', 'hemispherical') : null; })} />
     {r.main && <><Slider id="recovery.main" label="Main width" quantity="length" log value={r.main.diameter} min={0.2} max={big} onChange={(w) => edit((x) => { if (x.recovery.main) x.recovery.main.diameter = w; })} eq="terminalVelocity" hint="Twice as wide lands half as fast." /><Slider id="recovery.mainAltitude" label="Open at" quantity="altitude" log value={r.mainAltitude} min={50} max={3000} onChange={(w) => edit((x) => { x.recovery.mainAltitude = w; })} eq="windDrift" hint="Lower means less drifting and less walking." /></>}
     <Toggle label="Drogue" hint="A small one at the top, to fall fast but tidily" checked={!!r.drogue} onChange={(on) => edit((x) => { x.recovery.drogue = on ? mk(4.5, '#ffd21f', '#ff5a1f', 'cruciform') : null; })} />
@@ -165,7 +165,7 @@ function Control({ d }: { d: RocketDesign }): ReactNode {
   const c = d.control; const ctx = useLearnContext(PIDT); return <>
     <p className="ws-lede">A swivelling nozzle steers by pointing the thrust, like balancing a broom on your hand. Handy on the Moon, where fins do nothing.</p>
     <Segmented label="Steering" options={[{ id: 'none', label: 'Fins only' }, { id: 'tvc', label: 'Swivel nozzle' }]} value={c.type} onChange={(t) => edit((x) => { x.control.type = t; })} />
-    {c.type === 'tvc' && <>{ctx && <PidResponse c={ctx} r={0} v={{}} />}
+    {c.type === 'tvc' && <><Aside>{ctx && <PidResponse c={ctx} r={0} v={{}} />}</Aside>
       <Slider id="control.kp" label="React to lean (P)" quantity="ratio" value={c.kp} min={0} max={5} step={0.05} onChange={(v) => edit((x) => { x.control.kp = v; })} eq="pid" /><Slider id="control.kd" label="Calm the swing (D)" quantity="ratio" value={c.kd} min={0} max={3} step={0.05} onChange={(v) => edit((x) => { x.control.kd = v; })} eq="pid" />
       <Slider id="control.ki" label="Fix a lasting lean (I)" quantity="ratio" value={c.ki} min={0} max={2} step={0.02} onChange={(v) => edit((x) => { x.control.ki = v; })} eq="pid" /><Slider id="control.maxAngle" label="Furthest swivel" quantity="angle" value={c.maxAngle} min={0.0175} max={0.262} step={0.00875} onChange={(v) => edit((x) => { x.control.maxAngle = v; })} /></>}</>;
 }
@@ -196,15 +196,20 @@ function Basics({ d }: { d: RocketDesign }): ReactNode {
 export const partName = (p: PartRef): string => ({ nose: 'Nose cone', payload: 'Payload', recovery: 'Parachutes', body: 'Body tube', fins: 'Fins', motor: 'Motor', boatTail: 'Boat tail', adapter: 'Stage adapter', control: 'Steering', finish: 'Paint' })[p.kind];
 export const partTag = (p: PartRef): string => { const L = 'BCD'[p.stage ?? 0]; return { nose: 'A1', payload: 'A2', recovery: 'A3', body: `${L}1`, fins: `${L}2`, motor: `${L}3`, boatTail: `${L}4`, adapter: `${L}5`, control: 'S1', finish: 'P1' }[p.kind]; };
 
+/** every setting for the selected part, or the basics when nothing is selected */
+export function PartSettings(): ReactNode {
+  const d = useGame((s) => s.design), sel = useGame((s) => s.selected); const i = Math.min(d.stages.length - 1, sel?.stage ?? 0);
+  const body: Record<PartRef['kind'], ReactNode> = { nose: <Nose d={d} />, payload: <Payload d={d} />, recovery: <Recovery d={d} />, body: <Body d={d} i={i} />, fins: <Fins d={d} i={i} />, motor: <Motor d={d} i={i} />, boatTail: <BoatTail d={d} i={i} />, adapter: <Body d={d} i={i} />, control: <Control d={d} />, finish: <Paint d={d} i={i} /> };
+  return sel ? body[sel.kind] : <Basics d={d} />;
+}
 export function Inspector({ className }: { className?: string }): ReactNode {
   const d = useGame((s) => s.design), sel = useGame((s) => s.selected); const i = Math.min(d.stages.length - 1, sel?.stage ?? 0); const last = d.stages.length - 1;
-  const body: Record<PartRef['kind'], ReactNode> = { nose: <Nose d={d} />, payload: <Payload d={d} />, recovery: <Recovery d={d} />, body: <Body d={d} i={i} />, fins: <Fins d={d} i={i} />, motor: <Motor d={d} i={i} />, boatTail: <BoatTail d={d} i={i} />, adapter: <Body d={d} i={i} />, control: <Control d={d} />, finish: <Paint d={d} i={i} /> };
   const perStage = sel && ['body', 'fins', 'motor', 'boatTail', 'adapter'].includes(sel.kind) && d.stages.length > 1;
   return (
     <section className={cx('ak-card ws-inspector', className)} aria-label={sel ? `${partName(sel)} settings` : 'Basics'}>
       <header>{sel ? <PartTag on>{partTag(sel)}</PartTag> : <Icon name="rocket" />}<h2>{sel ? partName(sel) : 'The basics'}{perStage && <small>Stage {i + 1}{i === 0 ? ', fires first' : i === last ? ', at the top' : ''}</small>}</h2>
         {sel && <IconButton icon="close" label="Back to the basics" variant="plain" onClick={() => { uiSound('close'); set({ selected: null }); }} />}</header>
-      <div className="ws-scroll ak-scroll" key={sel ? `${sel.kind}${i}` : 'b'}>{sel ? body[sel.kind] : <Basics d={d} />}</div>
+      <div className="ws-scroll ak-scroll" key={sel ? `${sel.kind}${i}` : 'b'}><PartSettings /></div>
     </section>
   );
 }

@@ -4,7 +4,7 @@ import type { FlightRecord } from '@/core/types';
 import { SITES } from '@/core/sites';
 import { db } from '@/data';
 import type { EquationId } from '@/learn/ids';
-import { Button, Icon, LineChart, RocketProfile, Segmented, cx, openEquation, quantityColour, toast, uiSound, useFormat, type ChartEvent, type Quantity, type Series } from '@/ui/kit';
+import { Button, Icon, LineChart, RocketProfile, Segmented, cx, openEquation, quantityColour, toast, uiSound, useFormat, type ChartEvent, type LineChartProps, type Quantity, type Series } from '@/ui/kit';
 import { evaluateMission, type PastFlight } from '@/ui/missions/missions';
 import { Stars } from '@/ui/missions/MissionPicker';
 import { EVENT_NAMES, eventText, evTone } from '../flight/events';
@@ -40,17 +40,18 @@ export function FlightReport({ flight, predicted }: ReportProps): ReactNode {
   );
 }
 
-function usePast(): PastFlight[] {
+export function usePast(): PastFlight[] {
   const [p, set] = useState<PastFlight[]>([]);
   useEffect(() => { let live = true; const load = (): void => { void db.listFlights().then((f) => { if (live) set(f); }).catch(() => { /* no history, no comparison */ }); }; load(); const off = db.onChange(load); return () => { live = false; off(); }; }, []);
   return p;
 }
 
 /* ---------- big numbers ---------- */
-function BigStats({ flight, predicted: p, past }: { flight: FlightRecord; predicted: ReportProps['predicted']; past: PastFlight[] }): ReactNode {
-  const fmt = useFormat(), s = flight.summary, others = past.filter((f) => f.id !== flight.id), safe = others.filter((f) => ['landed', 'hardLanding'].includes(f.summary.outcome)), touched = ['landed', 'hardLanding', 'crashed'].includes(s.outcome);
+export interface BigRow { label: string; v: number; q: Quantity; eq: EquationId; pred?: number; best: number | null; low?: boolean; dp?: number; show?: boolean; record: boolean }
+export function bigRows(flight: FlightRecord, p: ReportProps['predicted'], past: PastFlight[]): BigRow[] {
+  const s = flight.summary, others = past.filter((f) => f.id !== flight.id), safe = others.filter((f) => ['landed', 'hardLanding'].includes(f.summary.outcome)), touched = ['landed', 'hardLanding', 'crashed'].includes(s.outcome);
   const best = (list: PastFlight[], get: (f: PastFlight) => number, low = false): number | null => { const v = list.map(get).filter(Number.isFinite); return v.length ? (low ? Math.min(...v) : Math.max(...v)) : null; };
-  const rows: { label: string; v: number; q: Quantity; eq: EquationId; pred?: number; best: number | null; low?: boolean; dp?: number; show?: boolean }[] = [
+  const rows: Omit<BigRow, 'record'>[] = [
     { label: 'Height reached', v: s.apogee, q: 'altitude', eq: 'coastHeight', pred: p?.apogee, best: best(others, (f) => f.summary.apogee) },
     { label: 'Top speed', v: s.maxSpeed, q: 'speed', eq: 'tsiolkovsky', pred: p?.maxSpeed, best: best(others, (f) => f.summary.maxSpeed), dp: 0 },
     { label: 'Hardest push', v: s.maxGLoad, q: 'gload', eq: 'gLoad', pred: p?.maxGLoad, best: null, dp: 1 },
@@ -58,9 +59,13 @@ function BigStats({ flight, predicted: p, past }: { flight: FlightRecord; predic
     { label: 'Landing speed', v: s.landingSpeed, q: 'speed', eq: 'terminalVelocity', pred: p?.landingSpeed, best: best(safe, (f) => f.summary.landingSpeed, true), low: true, dp: s.landingSpeed < 20 ? 1 : 0, show: touched },
     { label: 'From the pad', v: s.drift, q: 'altitude', eq: 'windDrift', pred: p?.drift, best: best(safe, (f) => f.summary.drift, true), low: true, show: touched },
   ];
+  return rows.filter((r) => r.show !== false).map((r) => ({ ...r, record: r.best !== null && (r.low ? r.v < r.best && s.outcome !== 'crashed' : r.v > r.best) }));
+}
+function BigStats({ flight, predicted, past }: { flight: FlightRecord; predicted: ReportProps['predicted']; past: PastFlight[] }): ReactNode {
+  const fmt = useFormat(), rows = bigRows(flight, predicted, past);
   return (
-    <section className="ar-stats" aria-label="Key numbers">{rows.filter((r) => r.show !== false).map((r, i) => {
-      const record = r.best !== null && (r.low ? r.v < r.best && s.outcome !== 'crashed' : r.v > r.best), t = fmt(r.v, r.q, { dp: r.dp });
+    <section className="ar-stats" aria-label="Key numbers">{rows.map((r, i) => {
+      const record = r.record, t = fmt(r.v, r.q, { dp: r.dp });
       return <button type="button" key={r.label} className={cx(i === 0 && 'is-hero')} onClick={(e) => openEquation(r.eq, { flight, mode: 'results', anchor: e.currentTarget })}>
         <span>{r.label}</span><b>{t.value}<small>{t.unit}</small></b>
         <em>{r.pred !== undefined && Number.isFinite(r.pred) && <i>Forecast {fmt(r.pred, r.q, { ref: r.v, dp: r.dp }).text}</i>}{r.best !== null && (record ? <i className="is-record"><Icon name="trophy" size={16} />New best</i> : <i>Your best {fmt(r.best, r.q, { dp: r.dp }).text}</i>)}</em></button>; })}</section>
@@ -68,7 +73,7 @@ function BigStats({ flight, predicted: p, past }: { flight: FlightRecord; predic
 }
 
 /* ---------- velocity budget ---------- */
-const PARTS: { k: Exclude<keyof Budget, 'ideal'>; name: string; colour: string; eq: EquationId; say: string }[] = [
+export const PARTS: { k: Exclude<keyof Budget, 'ideal'>; name: string; colour: string; eq: EquationId; say: string }[] = [
   { k: 'speed', name: 'Kept as speed', colour: 'var(--q-velocity)', eq: 'tsiolkovsky', say: 'what the rocket actually gained' },
   { k: 'drag', name: 'Lost to drag', colour: 'var(--q-drag)', eq: 'drag', say: 'spent shoving air aside' },
   { k: 'gravity', name: 'Lost to gravity', colour: 'var(--q-weight)', eq: 'gravityLoss', say: 'spent holding it up while it climbed' },
@@ -84,10 +89,13 @@ function BudgetBar({ flight }: { flight: FlightRecord }): ReactNode {
 
 /* ---------- charts ---------- */
 const V = quantityColour('velocity').fill;
-function Charts({ flight }: { flight: FlightRecord }): ReactNode {
+export type ChartRange = 'burn' | 'climb' | 'all';
+export const RANGES: { id: ChartRange; label: string }[] = [{ id: 'burn', label: 'Motor burn' }, { id: 'climb', label: 'Climb' }, { id: 'all', label: 'Whole flight' }];
+export type FlightChart = LineChartProps & { title: string };
+/** every chart of a flight, ready for <LineChart>, sharing one crosshair with the replay */
+export function useFlightCharts(flight: FlightRecord, range: ChartRange): FlightChart[] {
   const tl = flight.telemetry, air = SITES[flight.launch.site].atmosphere !== null, t = useReplay((s) => (s.touched ? s.t : null)), s = flight.summary;
   const climbEnd = Math.min(tl.t.at(-1) ?? 1, s.timeToApogee * 1.01 + 0.2), burnEnd = Math.min(climbEnd, s.burnTime * 1.5 + 0.5);
-  const [range, setRange] = useState<'burn' | 'climb' | 'all'>('climb');
   const xMax = range === 'burn' ? burnEnd : range === 'climb' ? climbEnd : tl.t.at(-1) ?? 1;
   const cut = useMemo(() => { let n = tl.t.findIndex((v) => v > xMax); if (n < 0) n = tl.t.length; const c = (a: number[]): number[] => a.slice(0, n), x = c(tl.t); const g = SITES[flight.launch.site];
     const weight = tl.mass.map((m, i) => m * g.g0 * (g.radius / (g.radius + tl.altitude[i]!)) ** 2);
@@ -96,17 +104,24 @@ function Charts({ flight }: { flight: FlightRecord }): ReactNode {
   const one = (id: string, label: string, y: number[], colour: string, area = false): Series[] => [{ id, label, x: cut.x, y, colour, area }];
   const common = { xMin: 0, xMax, cursor: t !== null && t <= xMax ? t : null, onCursor: (v: number | null) => { if (v !== null) scrub(v); }, onPick: scrub, height: 150 };
   const finStart = tl.t.findIndex((v) => v > 0.4), stab = cut.stability.slice(Math.max(0, finStart)), stabX = cut.x.slice(Math.max(0, finStart));
+  const inAir = (x: FlightChart): FlightChart[] => (air ? [x] : []);
+  return [
+    { ...common, height: 190, className: 'is-wide', title: 'Height', yQuantity: 'altitude', series: one('altitude', 'Height', cut.altitude, quantityColour('altitude').fill, true), events: ev },
+    { ...common, title: 'Speed', yQuantity: 'speed', series: one('speed', 'Speed', cut.speed, V) },
+    ...inAir({ ...common, title: 'Mach number', yQuantity: 'number', series: one('mach', 'Mach', cut.mach, V), refLines: s.maxMach > 0.8 ? [{ y: 1, label: 'Speed of sound, Mach' }] : [] }),
+    { ...common, height: 190, className: 'is-wide', title: 'Forces', yQuantity: 'force', events: ev, series: [{ id: 'thrust', label: 'Thrust', x: cut.x, y: cut.thrust, colour: 'var(--q-thrust)' }, { id: 'weight', label: 'Weight', x: cut.x, y: cut.weight, colour: 'var(--q-weight)' }, ...(air ? [{ id: 'drag', label: 'Drag', x: cut.x, y: cut.drag, colour: 'var(--q-drag)', dash: true }] : [])] },
+    { ...common, title: 'Felt acceleration', yQuantity: 'gload', series: one('g', 'Felt g', cut.g, 'var(--ink-2)') },
+    ...inAir({ ...common, title: 'Stability', yQuantity: 'calibre', series: [{ id: 'stability', label: 'Stability', x: stabX, y: stab, colour: quantityColour('size').fill }], refLines: [{ y: 1, label: 'Needs at least' }] }),
+  ];
+}
+function Charts({ flight }: { flight: FlightRecord }): ReactNode {
+  const [range, setRange] = useState<ChartRange>('climb'), charts = useFlightCharts(flight, range);
   return (
-    <section className="ar-charts"><header><h2>The flight, second by second</h2><Segmented label="Part of the flight" value={range} onChange={setRange} options={[{ id: 'burn', label: 'Motor burn' }, { id: 'climb', label: 'Climb' }, { id: 'all', label: 'Whole flight' }]} /></header>
+    <section className="ar-charts"><header><h2>The flight, second by second</h2><Segmented label="Part of the flight" value={range} onChange={setRange} options={RANGES} /></header>
       <p className="ak-hint">Slide along any chart. The others follow, and so does the rocket.</p>
       <div className="ar-scrub"><ReplayBar /></div>
       <div className="ar-chart-grid">
-        <LineChart {...common} height={190} className="is-wide" title="Height" yQuantity="altitude" series={one('altitude', 'Height', cut.altitude, quantityColour('altitude').fill, true)} events={ev} />
-        <LineChart {...common} title="Speed" yQuantity="speed" series={one('speed', 'Speed', cut.speed, V)} />
-        {air && <LineChart {...common} title="Mach number" yQuantity="number" series={one('mach', 'Mach', cut.mach, V)} refLines={s.maxMach > 0.8 ? [{ y: 1, label: 'Speed of sound, Mach' }] : []} />}
-        <LineChart {...common} height={190} className="is-wide" title="Forces" yQuantity="force" events={ev} series={[{ id: 'thrust', label: 'Thrust', x: cut.x, y: cut.thrust, colour: 'var(--q-thrust)' }, { id: 'weight', label: 'Weight', x: cut.x, y: cut.weight, colour: 'var(--q-weight)' }, ...(air ? [{ id: 'drag', label: 'Drag', x: cut.x, y: cut.drag, colour: 'var(--q-drag)', dash: true }] : [])]} />
-        <LineChart {...common} title="Felt acceleration" yQuantity="gload" series={one('g', 'Felt g', cut.g, 'var(--ink-2)')} />
-        {air && <LineChart {...common} title="Stability" yQuantity="calibre" series={[{ id: 'stability', label: 'Stability', x: stabX, y: stab, colour: quantityColour('size').fill }]} refLines={[{ y: 1, label: 'Needs at least' }]} />}
+        {charts.map((c) => <LineChart key={c.title} {...c} />)}
       </div>
       <ol className="ar-events">{flight.events.filter((e) => e.bodyId === 0).map((e) => <li key={e.type + e.t}><button type="button" onClick={() => { uiSound('tap'); scrub(e.t); }}><time>{signedClock(e.t)}</time><i className={`is-${evTone(e.type)}`} /><span><b>{EVENT_NAMES[e.type]}</b> {eventText(e)}</span></button></li>)}</ol>
     </section>

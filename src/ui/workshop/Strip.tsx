@@ -20,7 +20,7 @@ export function StabilityGauge({ value, baseline, airless, compact }: { value: n
 }
 
 const ICON: Record<Tip['level'], IconName> = { danger: 'danger', warn: 'warning', tip: 'tip' };
-function useTips(): Tip[] {
+export function useTips(): Tip[] {
   const d = useGame((s) => s.design), a = useGame((s) => s.analysis);
   return useMemo(() => { const own = fitTips(d); const rest: Tip[] = (a?.warnings ?? []).map((w) => ({ ...w, fix: fixFor(w, d) })); const rank = { danger: 0, warn: 1, tip: 2 }; return [...own, ...rest].sort((x, y) => rank[x.level] - rank[y.level]); }, [d, a]);
 }
