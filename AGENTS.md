@@ -1,31 +1,36 @@
 # APOGEE: read this first
 
-A bright 3-D rocket game. Build a rocket, carry it to the pad, launch it, get paid, grow a base. One codebase, two versions:
+A bright 3-D rocket game: ride the rocket you built over a sea of islands, let go at the top and glide. One website, two ways to play:
+- **Phone and computer**: https://apogee-rocket.vercel.app
+- **Xbox Series S**: the same website inside a small app on the console (`?app=xbox`). It picks up a new version when the app is closed and opened again. Nothing is reinstalled.
 
-- **Phone and computer**: https://apogee-rocket.vercel.app. Screens in `src/ui/`. Leave this version alone unless the owner asks for a change to it.
-- **Xbox Series S**: the same website inside a small app on the console. Its screens live in `src/xbox/`. This is where most work goes now.
+The game people play is `index.html` and `src/sky/` (see "The game" further down). The older workshop game is still at `/classic.html`; leave it alone unless asked.
 
-Notes for whoever is helping: take ideas seriously the first time, keep replies short and plain, one step at a time, and say at once if there is a problem with an idea.
+The owner is not a programmer and often uses a phone. Do the work rather than explaining how. Keep replies short and plain, one step at a time. Take ideas seriously the first time, and say at once if there is a problem with one.
 
-## Versions you can go back to
-- `live-version`: what is on the website and the Xbox.
-- `xbox-rebuild`: the finished Xbox rebuild (new controller menus, enclosed garden, sharp 1080p picture). Tested, not published yet.
-- `main` is the newest finished work. Try new ideas on their own branch.
-To look at an old version: `git switch --detach live-version`. To carry on from it: `git switch -c my-idea live-version`.
+## How a change goes live
+Pushing to GitHub is all it takes. Vercel builds every push:
+- **`main` is the live game.** A push to `main` runs the tests and the build, then goes live by itself in a few minutes. If either fails, the old version stays up.
+- **Any other branch** gets its own private test link and never touches the live game.
 
-## What comes next
-The next version is an open world on its own branch, `sky`: you ride the rocket you built, let go at the top and glide to somewhere you spotted. The flight physics, the rocket builder, the formulas and the look stay. The map, the story and how it all fits together are open. Being fun comes first.
+So: make a branch, change things, run `npm test` and `npm run build`, play it, show the owner pictures, get a yes, then merge into `main` and push. No Vercel sign-in or password is needed.
+If GitHub is not connected, `npm run ship` publishes from a computer instead (the first time, run `npx vercel login`).
 
-## Change something and publish it
+## Versions
+- `main`: what is live.
+- `sky`: the big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs). Finished and tested, waiting for the owner's yes. To put it live: `git switch main && git merge sky && git push`.
+- Tags to go back to: `islands-live` (first islands game), `live-version` and `xbox-rebuild` (the older workshop game).
+
+To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main` or delete the tags.
+
+## Run it
 ```
-npm ci                 # once
-npm run dev            # http://localhost:5173       phone and computer version
-                       # http://localhost:5173/?tv   Xbox version, with keys standing in for the controller (see src/xbox/tv.ts)
-npm run ship           # tests, builds, publishes. The first time on a computer, run: npx vercel login
+npm ci            # once
+npm run dev       # http://localhost:5173
+npm test          # must pass
+npm run build     # checks the types and builds
 ```
-Publishing is all it takes for every version. The Xbox picks the new game up the next time it is opened; nothing is reinstalled.
-Publish only to the Vercel project `apogee-rocket`. `server/project.json` is made on your computer the first time and is never committed.
-Show screenshots and get a yes before publishing.
+Needs Node 22 or newer.
 
 ## Where things are
 | Folder | What |
@@ -45,7 +50,7 @@ Show screenshots and get a yes before publishing.
 | `src/world/garden.ts` | the back garden: fence, beds, pond, steps |
 | `src/data/` | saves, save codes, files kept on the console (`local.ts`) |
 | `public/assets/` | pictures, models, land |
-| `server/api/` | save codes and console reports (Vercel functions) |
+| `api/` | save codes and console reports (Vercel functions) |
 | `xbox/` | the console app itself (Rust). Rarely needs touching |
 
 `BRIEF.md` is the original look and writing guide.
