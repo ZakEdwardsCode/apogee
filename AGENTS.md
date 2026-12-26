@@ -73,7 +73,7 @@ Needs Node 22 or newer.
 ## Rules for everything
 - Words in the game: British English, plain and warm. No catchphrases, no jokes about wealth, no emoji, no em dashes. The rival, Rex Sterling, is self-made and respected.
 - Never discredit real people or companies.
-- Commits go under the owner's own GitHub name, with no AI named as author or co-author. Say plainly what changed.
+- Commits go under the owner's own GitHub name (`ZakEdwardsCode`, with GitHub's no-reply address, never a real email), with no AI named as author or co-author. Say plainly what changed.
 - TypeScript is strict. `npm test` must pass. Do not publish without playing through the change in a browser with real presses.
 - Outside pictures and models must be CC0, listed in that folder's `CREDITS.json`.
 - Nothing about the player goes in reports. No passwords or keys in this folder.
