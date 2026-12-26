@@ -21,6 +21,7 @@ export function bevelCyl(r: number, h: number, b = .01, s = 32): THREE.BufferGeo
 export class Kit {
   private m = new Map<M, THREE.BufferGeometry[]>(); constructor(private bag: Bag) {}
   add(mat: M, g: THREE.BufferGeometry, t?: THREE.Matrix4, uv?: number, along?: 'x' | 'y' | 'z'): this { let q = uv ? uvBox(g, uv, along ?? null) : g.index ? g.toNonIndexed() : g; for (const k of Object.keys(q.attributes)) if (!['position', 'normal', 'uv'].includes(k)) { q = q.clone(); q.deleteAttribute(k); } if (t) { q = q.clone(); q.applyMatrix4(t); } (this.m.get(mat) ?? this.m.set(mat, []).get(mat)!).push(q); return this; }
-  build(name: string, cast = true): THREE.Group { const g = new THREE.Group(); g.name = name; for (const [mat, l] of this.m) { const x = new THREE.Mesh(this.bag.own(mergeGeometries(l)!), mat); x.castShadow = cast; x.receiveShadow = true; g.add(x); } this.m.clear(); return g; }
+  /** one mesh per material; a material used only for things smaller than a football throws no shadow */
+  build(name: string, cast = true): THREE.Group { const g = new THREE.Group(); g.name = name; for (const [mat, l] of this.m) { const big = l.some(q => { q.computeBoundingSphere(); return q.boundingSphere!.radius > .3; }), x = new THREE.Mesh(this.bag.own(mergeGeometries(l)!), mat); x.castShadow = cast && big; x.receiveShadow = true; g.add(x); } this.m.clear(); return g; }
 }
 export function canvasTex(bag: Bag, w: number, h: number, draw: (c: CanvasRenderingContext2D) => void): THREE.CanvasTexture { const c = document.createElement('canvas'); c.width = w; c.height = h; draw(c.getContext('2d')!); const t = new THREE.CanvasTexture(c); t.colorSpace = THREE.SRGBColorSpace; t.anisotropy = 8; return bag.own(t); }

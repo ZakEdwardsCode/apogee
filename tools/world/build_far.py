@@ -1,9 +1,9 @@
-"""python build_far.py  -> sprites/fir_far.webp, palm_far.webp (needs the dev server on 5203 and node+playwright)"""
+"""python build_far.py  -> sprites/fir_far.webp, palm_far.webp (needs the dev server on 5451: npx vite --config dev/world.vite.config.ts --port 5451 and node+playwright)"""
 import subprocess, json, base64, io, os, sys
 import numpy as np, scipy.ndimage as nd
 from PIL import Image
 ROOT = os.path.abspath(os.path.dirname(__file__)+'/../..'); JS = r"""
-const { chromium } = require('playwright'); (async () => { const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] }); try { const p = await b.newPage(); p.setDefaultTimeout(300000); p.on('pageerror', e => console.error(e.message)); await p.goto('http://localhost:5203/dev/world-bake.html'); await p.waitForFunction(() => window.__ready); const o = {}; for (const k of ['fir','palm']) o[k] = await p.evaluate(k => window.__bake(k), k); process.stdout.write(JSON.stringify(o)); } finally { await b.close(); } })();"""
+const { chromium } = require('playwright'); (async () => { const b = await chromium.launch({ args: ['--use-gl=angle','--use-angle=swiftshader','--enable-unsafe-swiftshader','--ignore-gpu-blocklist'] }); try { const p = await b.newPage(); p.setDefaultTimeout(300000); p.on('pageerror', e => console.error(e.message)); await p.goto('http://localhost:5451/dev/world-bake.html'); await p.waitForFunction(() => window.__ready); const o = {}; for (const k of (process.env.KINDS||'fir,palm,broad').split(',')) o[k] = await p.evaluate(k => window.__bake(k), k); process.stdout.write(JSON.stringify(o)); } finally { await b.close(); } })();"""
 env = dict(os.environ, NODE_PATH=subprocess.check_output(['npm', 'root', '-g'], text=True).strip())
 o = json.loads(subprocess.run(['node', '-e', JS], capture_output=True, text=True, env=env, check=True).stdout)
 im = lambda s: Image.open(io.BytesIO(base64.b64decode(s.split(',')[1]))).convert('RGB')
