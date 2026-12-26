@@ -1,0 +1,11 @@
+:root { color-scheme: dark; font: 17px/1.45 'Rubik Variable', system-ui, sans-serif; background: #0d2a4a; color: #eef5fb; }
+* { box-sizing: border-box; } body { margin: 0; } label { display: block; margin: 0 0 10px; } .row button { padding: 12px 4px; } main { max-width: 620px; margin: 0 auto; padding: max(22px, env(safe-area-inset-top)) 18px 60px; }
+h1 { font-size: 28px; line-height: 1.15; margin: 0 0 4px; } h2 { font-size: 20px; margin: 0 0 8px; } p { margin: 0 0 12px; } .soft { color: #b4cbe0; font-size: 15px; }
+section { background: #143a62; border-radius: 16px; padding: 18px; margin: 16px 0; }
+button, .btn { font: inherit; font-weight: 600; color: #fff; background: #23527f; border: 0; border-radius: 12px; padding: 13px 16px; min-height: 48px; cursor: pointer; text-decoration: none; display: inline-flex; align-items: center; justify-content: center; text-align: center; }
+button:disabled { opacity: .5; } .main { background: #f26a21; width: 100%; } .row { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px; margin: 0 0 10px; } .two { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 10px; } .two > * { flex: 1 1 130px; }
+textarea, input { font: inherit; width: 100%; color: #fff; background: #0b2440; border: 2px solid #2b5a89; border-radius: 12px; padding: 12px; margin: 0 0 12px; } textarea { min-height: 110px; resize: vertical; } #answer { font: 14px/1.4 ui-monospace, monospace; }
+:focus-visible { outline: 3px solid #ffd23e; outline-offset: 2px; } summary { cursor: pointer; padding: 10px 0; font-weight: 600; } ol { padding-left: 22px; margin: 0 0 14px; } li { margin: 0 0 8px; } a { color: #9fd0ff; }
+.note { min-height: 0; margin: 10px 0 0; font-weight: 500; } .note:empty { display: none; } .bad { color: #ffb4a0; } .good { color: #9be8b0; } .change { border-top: 1px solid #2b5a89; padding: 14px 0; } .change:first-of-type { border: 0; } .change b { display: block; overflow-wrap: anywhere; }
+pre { white-space: pre-wrap; overflow-wrap: anywhere; font-size: 13px; background: #0b2440; padding: 10px; border-radius: 10px; max-height: 220px; overflow: auto; }
+@media (max-width: 360px) { .row { grid-template-columns: repeat(2, minmax(0, 1fr)); } }

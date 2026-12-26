@@ -1,1 +1,1 @@
-{ "regions": ["lhr1"], "headers": [ { "source": "/assets/(.*)", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" } ] } ] }
+{ "regions": ["lhr1"], "rewrites": [ { "source": "/update", "destination": "/update.html" } ], "headers": [ { "source": "/assets/(.*)", "headers": [ { "key": "Cache-Control", "value": "public, max-age=3600, stale-while-revalidate=86400" } ] } ] }

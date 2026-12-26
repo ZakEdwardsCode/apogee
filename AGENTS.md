@@ -16,6 +16,13 @@ Pushing to GitHub is all it takes. Vercel builds every push:
 So: make a branch, change things, run `npm test` and `npm run build`, play it, show the owner pictures, get a yes, then merge into `main` and push. No Vercel sign-in or password is needed.
 If GitHub is not connected, `npm run ship` publishes from a computer instead (the first time, run `npx vercel login`).
 
+## The update page
+https://apogee-rocket.vercel.app/update lets the owner change the game with any chat AI, with no GitHub connector. It copies a message for the AI, takes its answer back, and opens a pull request. When Vercel's tests and build pass, they try it and tap Make it live.
+- `src/update/` is the page. It talks to GitHub from the browser with a key kept only on the owner's device. Never log it, send it anywhere else or put it in the code.
+- `tools/ai.mjs` puts the code on the website as plain text (`/ai/index.txt`), with the answer format in `tools/ai-guide.txt`.
+- `.github/workflows/check.yml` writes the reason on a pull request that fails.
+- An answer pasted there may not change this page, `api/`, `tools/`, `package.json` or `vercel.json`.
+
 ## Versions
 - `main`: what is live.
 - `sky`: the big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs). Finished and tested, waiting for the owner's yes. To put it live: `git switch main && git merge sky && git push`.

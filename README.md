@@ -3,6 +3,10 @@
 A 3-D rocket game. Play it: https://apogee-rocket.vercel.app
 
 ## Changing the game with any AI
+The easy way: open https://apogee-rocket.vercel.app/update on your phone. It works with any chat AI.
+
+Or, with an AI that is connected to GitHub:
+
 Give the AI this repository and say what you want, for example:
 
 > Open the GitHub repo **apogee** on my account. Read AGENTS.md first and follow it. Then change this: ... Show me pictures before you put it live.

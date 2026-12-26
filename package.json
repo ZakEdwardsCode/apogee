@@ -5,7 +5,7 @@
   "type": "module",
   "scripts": {
     "dev": "vite",
-    "build": "tsc --noEmit && vite build --outDir ${OUT:-dist} --emptyOutDir && node tools/files.mjs ${OUT:-dist}",
+    "build": "tsc --noEmit && vite build --outDir ${OUT:-dist} --emptyOutDir && node tools/files.mjs ${OUT:-dist} && node tools/ai.mjs ${OUT:-dist}",
     "typecheck": "tsc --noEmit",
     "preview": "vite preview",
     "test": "vitest run",
