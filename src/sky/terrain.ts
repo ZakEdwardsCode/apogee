@@ -1,7 +1,7 @@
 /** The ground and the sea. The ground is one 32 x 32 patch drawn many times: small patches near you, big ones far away, one draw call for all of it. */
 import * as THREE from 'three';
 import { BLOCK, CELL, COVER, H, HALF, HI, LO, N, NB, NORMAL, SIZE } from './land';
-import { hazy, U } from './air';
+import { hazy, SKYU, U } from './air';
 const G = 32, MIN = 80, MAX = 900;
 export interface Land { group: THREE.Group; update(cam: THREE.PerspectiveCamera): number; tex: { h: THREE.DataTexture } }
 export async function makeLand(pics: (n: string) => Promise<THREE.Texture>, aniso: number): Promise<Land> {
@@ -44,15 +44,15 @@ export async function makeLand(pics: (n: string) => Promise<THREE.Texture>, anis
   const sp: number[] = [], si: number[] = [], RINGS = 64, SEG = 96; for (let j = 0; j <= RINGS; j++) { const R = j === 0 ? 0 : 3 * Math.pow(110000 / 3, (j - 1) / (RINGS - 1)); for (let i = 0; i < SEG; i++) sp.push(Math.cos(i / SEG * 6.28318) * R, 0, Math.sin(i / SEG * 6.28318) * R); } for (let j = 0; j < RINGS; j++) for (let i = 0; i < SEG; i++) { const a = j * SEG + i, b = j * SEG + (i + 1) % SEG; si.push(a, b, a + SEG, b, b + SEG, a + SEG); }
   const sg = new THREE.BufferGeometry(); sg.setAttribute('position', new THREE.Float32BufferAttribute(sp, 3)); sg.setIndex(si);
   const waves = await pics('/assets/world/tex/seaside_rock_c.webp'); waves.wrapS = waves.wrapT = THREE.RepeatWrapping;
-  const sm = new THREE.ShaderMaterial({ transparent: true, uniforms: { ...uni, uSun: U.sun, uEye: U.eye, uT: U.t }, vertexShader: `varying vec3 vHazeP; uniform vec3 uEye; void main(){ vec3 p = position + vec3(uEye.x, 0.0, uEye.z); vHazeP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
-    fragmentShader: `${high} ${THREE.ShaderChunk.fog_pars_fragment} uniform float uT;
+  const sm = new THREE.ShaderMaterial({ transparent: true, uniforms: { ...SKYU, ...uni, uNight: U.night, uStorm: U.storm, uSun: U.sun, uEye: U.eye, uT: U.t }, vertexShader: `varying vec3 vHazeP; uniform vec3 uEye; void main(){ vec3 p = position + vec3(uEye.x, 0.0, uEye.z); vHazeP = p; gl_Position = projectionMatrix * viewMatrix * vec4(p, 1.0); }`,
+    fragmentShader: `${high} ${THREE.ShaderChunk.fog_pars_fragment} uniform float uT, uNight, uStorm;
       float h2(vec2 p){ p = fract(p * vec2(.1031, .1030)); p += dot(p, p.yx + 33.33); return fract((p.x + p.y) * p.x); }
       vec3 nd(vec2 p){ vec2 i = floor(p), f = fract(p), u = f*f*(3.0-2.0*f), du = 6.0*f*(1.0-f); float a = h2(i), b = h2(i+vec2(1,0)), c = h2(i+vec2(0,1)), d = h2(i+vec2(1,1)); return vec3(a+(b-a)*u.x+(c-a)*u.y+(a-b-c+d)*u.x*u.y, du*(vec2(b-a,c-a)+(a-b-c+d)*u.yx)); }
       void main(){ vec2 p = vHazeP.xz; vec3 V = uEye - vHazeP; float L = length(V); V /= L; bool in_ = max(abs(p.x), abs(p.y)) < ${(HALF - 20).toFixed(1)}; float depth = in_ ? -hAt(p) : 34.0;
         float k1 = exp(-L / 5200.0), k2 = exp(-L / 900.0), k3 = exp(-L / 130.0); vec2 g = nd(p * .021 + uT * vec2(.05, .03)).yz * .05 * k1 + nd(p * .083 - uT * vec2(.12, .05)).yz * .085 * k2 + nd(p * .33 + uT * vec2(-.3, .35)).yz * .09 * k3 + nd(p.yx * 1.1 + uT * vec2(.8, .5)).yz * .06 * k3; vec3 n = normalize(vec3(-g.x, 1.0, -g.y));
-        float F = .02 + .98 * pow(1.0 - max(dot(n, V), 0.0), 5.0); vec3 R = reflect(-V, n); R.y = abs(R.y); vec3 deep = vec3(.004,.072,.155), shal = vec3(.045,.46,.47); float dd = max(depth, 0.0); vec3 c = mix(shal, deep, 1.0 - exp(-dd * .115)); c += vec3(.0,.05,.05) * nd(p * .004).x;
-        c = mix(c, skyCol(R) * .92, F); float sp = pow(max(dot(normalize(V + uSun), n), 0.0), mix(900.0, 260.0, k2)); c += vec3(1.0,.88,.66) * sp * 2.4;
-        float w = nd(p * .16 + uT * .12).x, edge = dd + (w - .5) * 1.5, line = sin(dd * 2.2 - uT * .85 + w * 3.0); float foam = smoothstep(.95, .15, edge) * .85 + smoothstep(.72, 1.0, line) * smoothstep(3.6, .8, dd) * smoothstep(.35, .65, nd(p * .7).x) * .65; c = mix(c, vec3(.93,.97,.97), clamp(foam, 0.0, 1.0) * mix(.25, 1.0, k2));
+        float F = .02 + .98 * pow(1.0 - max(dot(n, V), 0.0), 5.0); vec3 R = reflect(-V, n); R.y = abs(R.y); vec3 deep = vec3(.004,.072,.155), shal = vec3(.045,.46,.47); float dd = max(depth, 0.0); vec3 c = mix(shal, deep, 1.0 - exp(-dd * .115)); c += vec3(.0,.05,.05) * nd(p * .004).x; c = mix(c, vec3(dot(c, vec3(.33))) * vec3(.8,.95,1.0), uStorm * .5) * cLit;
+        c = mix(c, skyCol(R) * .92, F); float sp = pow(max(dot(normalize(V + uSun), n), 0.0), mix(900.0, 260.0, k2)); c += mix(vec3(1.0,.88,.66), cRim * 1.3, .6) * sp * 3.2 * (1.0 - uStorm) * mix(1.0, .16, uNight);
+        float w = nd(p * .16 + uT * .12).x, edge = dd + (w - .5) * 1.5, line = sin(dd * 2.2 - uT * .85 + w * 3.0); float foam = smoothstep(.95, .15, edge) * .85 + smoothstep(.72, 1.0, line) * smoothstep(3.6, .8, dd) * smoothstep(.35, .65, nd(p * .7).x) * .65; c = mix(c, vec3(.93,.97,.97) * min(cLit * 1.05, vec3(1.1)), clamp(foam, 0.0, 1.0) * mix(.25, 1.0, k2)); c += vec3(.03,.55,.75) * uNight * (1.0 - uStorm) * clamp(foam, 0.0, 1.0) * (.35 + .9 * smoothstep(.55, .85, nd(p * .9 + uT * .2).x)) * k2;
         float a = mix(smoothstep(-.12, 6.5, dd) * .55 + .40, 1.0, F); a = max(a * smoothstep(-.35, .25, depth), foam * smoothstep(-.4, .1, depth)); a = mix(a, 1.0, smoothstep(5.0, 13.0, dd)); vec4 hz = hazeOf(vHazeP); c = mix(c, hz.rgb, hz.a); gl_FragColor = vec4(c, a);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
