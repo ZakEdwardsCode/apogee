@@ -27,6 +27,7 @@ https://apogee-rocket.vercel.app/update lets the owner change the game with any 
 ## Versions
 - `main`: what is live.
 - The big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs) went live on 26 December 2026. The version before it is `ff57a2b`.
+- The solid-world update (nothing can be walked through, carrying, markers on the real rocket, steadier trees, cheaper ground) went live later the same day. The version before it is `1c40c0e`.
 - Old versions, all in the history of `main`: `2dc5eae6c7` (first islands game), `1a97f6c28b` and `510afa3525` (the older workshop game). Look at one with `git switch --detach <that code>`.
 
 To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main`: the old versions live in its history.
@@ -98,6 +99,9 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 
 ### Newer parts of the sky game
 - The loop: gather (`gather.ts`) → Blueprint page (`plan.ts`) → make by hand (`make.ts`: saw, press, melt) → fitted on the stand (`yard.ts`) → fly. Materials, recipes and what comes next are data in `craft.ts`. Hoop courses are in `runs.ts`.
+- Solid things: `solid.ts`. Anything built with `put()` is solid. Things that come and go are added to `world.more` with a test for whether they are there, and round upright things (people, heaps) to `hero.posts` by `upright()` in `main.ts`. `bar()` in `hero.ts` checks the whole way from the last place to the new one, so speed never gets you through. Add something new? Make it solid.
+- Carrying: `Arms` in `gather.ts` shows the bag in both arms, or on the back in the air. B puts it down (`gather.put`, saved in `loose`). It is only unloaded beside the workshop.
+- Plants: each has its own reach (`aF`) and grows in smoothly in the vertex shader. Never shorten what is drawn to gain speed; that is what flickers. Ground is painted after what stands on it, nearest first.
 - `src/sky/model.ts`: every rocket is drawn by `Craft`, from the same design the flight sums use. Parts are tagged so they can be shown or slid into place one at a time.
 - `src/sky/hero.ts`: walking, riding, gliding. A launch takes `HOLD` seconds: stand it up, climb on, clip in, and from `IGN` onwards the motor is burning. `feel` is the g your body feels; it bends the knees.
 - `src/sky/chute.ts`: parachutes and the launch stand. After you let go, `hero.away` stays true until your rocket has come down beside you.
@@ -114,6 +118,8 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 `tools/play/` holds scripts that press real buttons and take pictures (into `shots/`). They need Playwright with Chromium (`npm i -g playwright && npx playwright install chromium`, or `NODE_PATH` pointing at one) and `npm run dev` running.
 - `SET=0 node tools/play/run.cjs ./story.cjs` opening and first finds; `SET=1` later finds, Number 21 and the ending; `SET=2` saving, menus and a hoop run. Run all three before a release.
 - `node tools/play/run.cjs ./walls.cjs` walks into every building to check nothing can be walked through.
+- `PART=0` and `PART=1 node tools/play/run.cjs ./through.cjs` run, jump and glide into every wall, lost rocket, person and heap on the map. Both must say 0.
+- `WHERE=walk` or `WHERE=fly`, with `SLOW=4`, `node tools/play/run.cjs ./pop.cjs` lists anything that appears or vanishes in view.
 - `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
 - `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
 The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.

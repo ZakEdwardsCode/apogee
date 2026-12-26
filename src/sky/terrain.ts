@@ -42,6 +42,8 @@ export async function makeLand(aniso: number): Promise<Land> {
       vec3 axis; float lid; void wall(int k, float w, float deep){ if (w < .012) return; flat_(k, w * lid, deep); w *= 1.0 - lid; vec3 q = abs(axis); float x = smoothstep(.46, .54, q.x / (q.x + q.z + 1e-4)); lay(k, w * (1.0 - x), vec2(vW.x, -vW.y), vec2(dX.x, -dX.y), vec2(dY.x, -dY.y), vec3(1.0,0.0,0.0), vec3(0.0,1.0,0.0), deep); lay(k, w * x, vec2(vW.z, -vW.y), vec2(dX.z, -dX.y), vec2(dY.z, -dY.y), vec3(0.0,0.0,1.0), vec3(0.0,1.0,0.0), deep); }`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;')
       .replace('#include <map_fragment>', `
+        // the sea is solid colour from thirteen metres down: nothing below that can be seen from above it
+        if (vW.y < -13.6 && uEye.y > 0.0) { gl_FragColor = vec4(0.0, .05, .1, 1.0); return; }
         vec2 uv = (vW.xz + ${(HALF + CELL / 2).toFixed(2)}) / ${SIZE.toFixed(1)}; vec4 nw = texture2D(tN, uv), cv = texture2D(tC, uv); vec3 n0 = normalize(nw.xyz * 2.0 - 1.0); float h = vW.y, dist = distance(uEye, vW); dX = dFdx(vW); dY = dFdy(vW); near = exp(-dist / 95.0); near = smoothstep(.06, .62, near);
         { vec4 l = texture2D(tL, vW.xz / ${DS.toFixed(1)}) * 2.0 - 1.0; vec2 g = -n0.xz / max(n0.y, .08) + l.xy * vR * ${CRAG.toFixed(2)} + l.zw * min(1.0, vR * 16.0) * ${LUMP.toFixed(2)}; gN = normalize(vec3(-g.x, 1.0, -g.y)); } vec3 face = normalize(cross(dX, dY)); face *= sign(face.y + 1e-5); vec3 most = abs(face.y) < gN.y ? face : gN;
         float big = .35 + 1.3 * texture(tNor, vec3(vW.xz / 710.0, ${GRASS}.0)).b, mid = .5 + texture(tNor, vec3(vW.zx / 97.0, ${GRAVEL}.0)).b; bool vol = distance(vW.xz, vec2(-260.0, -2700.0)) < 1500.0, jun = distance(vW.xz, vec2(-1750.0, 1250.0)) < 1100.0, peak = distance(vW.xz, vec2(-2950.0, -1250.0)) < 1700.0;
@@ -63,7 +65,7 @@ export async function makeLand(aniso: number): Promise<Land> {
         if (vol) { float L = smoothstep(150.0, 95.0, distance(vW.xz, vec2(-260.0, -2700.0))) * smoothstep(312.0, 296.0, h + (mid - 1.0) * 14.0); float v = texture(tNor, vec3(vW.xz / 70.0 + uT * .003, ${CLIFF}.0)).b * 1.0 + texture(tNor, vec3(vW.zx / 31.0 - uT * .005, ${CLIFF}.0)).b * .45; totalEmissiveRadiance += L * mix(vec3(.10,.012,.0), mix(vec3(.85,.10,.004), vec3(2.3,.62,.05), smoothstep(.55, .2, v)), smoothstep(1.0, .55, v)); g *= 1.0 - .85 * L; }
         diffuseColor.rgb = max(g, vec3(0.0)) * mix(.45, 1.0, cv.a);`)
       .replace('vec3 totalEmissiveRadiance = emissive;', '').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity ); vec3 totalEmissiveRadiance = emissive;'); }, 'land');
-  const land = new THREE.Mesh(geo, mat); land.frustumCulled = false; land.receiveShadow = true;
+  const land = new THREE.Mesh(geo, mat); land.frustumCulled = false; land.receiveShadow = true; land.renderOrder = 2; // after everything that stands on it, so ground nobody can see is never painted
 
   // the sea: rings of water that travel with you
   const sp: number[] = [], si: number[] = [], RINGS = 64, SEG = 96; for (let j = 0; j <= RINGS; j++) { const R = j === 0 ? 0 : 3 * Math.pow(110000 / 3, (j - 1) / (RINGS - 1)); for (let i = 0; i < SEG; i++) sp.push(Math.cos(i / SEG * 6.28318) * R, 0, Math.sin(i / SEG * 6.28318) * R); } for (let j = 0; j < RINGS; j++) for (let i = 0; i < SEG; i++) { const a = j * SEG + i, b = j * SEG + (i + 1) % SEG; si.push(a, b, a + SEG, b, b + SEG, a + SEG); }
@@ -89,7 +91,8 @@ export async function makeLand(aniso: number): Promise<Land> {
     let q = memo.get(key); if (!q) memo.set(key, q = range(x, z, s)); if (q[1] < -14) return; box.min.set(x, q[0], z); box.max.set(x + s, q[1], z + s); if (!fr.intersectsBox(box)) return;
     const dx = Math.max(x - ex, 0, ex - x - s), dz = Math.max(z - ez, 0, ez - z - s), dy = Math.max(0, Math.abs(ey - 60) * .7), d = Math.max(Math.hypot(dx, dz), dy);
     if (s > MIN && d < s * 1.62 / 2 + s * .2) { const h = s / 2; walk(x, z, h, ex, ey, ez, key * 4 + 1); walk(x + h, z, h, ex, ey, ez, key * 4 + 2); walk(x, z + h, h, ex, ey, ez, key * 4 + 3); walk(x + h, z + h, h, ex, ey, ez, key * 4 + 4); return; }
-    if (n < MAX) { inst.setXYZ(n++, x, z, s); } };
+    if (n < MAX) { const g = got[n] ?? (got[n] = [0, 0, 0, 0]); g[0] = x; g[1] = z; g[2] = s; g[3] = Math.hypot(dx, dz); n++; } };
+  /** nearest first: a hill hides what is behind it before that is painted */ const got: [number, number, number, number][] = [], near1 = (a: [number, number, number, number], b: [number, number, number, number]): number => a[3] - b[3];
   const group = new THREE.Group(); group.add(land, sea);
-  return { group, tex: { h: th, d: td }, update(cam) { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm); n = 0; const e = cam.position; walk(-HALF, -HALF, SIZE, e.x, e.y, e.z, 0); geo.instanceCount = n; inst.needsUpdate = true; return n; } };
+  return { group, tex: { h: th, d: td }, update(cam) { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm); n = 0; const e = cam.position; walk(-HALF, -HALF, SIZE, e.x, e.y, e.z, 0); got.length = n; got.sort(near1); for (let i = 0; i < n; i++) { const g = got[i]!; inst.setXYZ(i, g[0], g[1], g[2]); } geo.instanceCount = n; inst.needsUpdate = true; return n; } };
 }

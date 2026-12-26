@@ -6,7 +6,7 @@ describe('making things', () => {
   it('every lost rocket has a drawing, and every material has a home and a use', () => {
     expect(FINDS.every(f => RECIPES.some(r => r.plan === f))).toBe(true); for (const m of MAT_IDS) { expect(MATS[m].isles.length).toBeGreaterThan(0); expect(RECIPES.some(r => r.need[m]) || GIANT.some(g => g.need[m])).toBe(true); } });
   it('carried things weigh something, go on the shelf at home, and are spent once', () => {
-    const w = works(); w.bag = { timber: 2, cloth: 1 }; expect(cargo(w)).toBeCloseTo(2.9); expect(unload(w)).toBe(3); expect(cargo(w)).toBe(0); expect(spend(w, recipe('first').need)).toBe(true); expect(w.shed.timber).toBe(0); expect(spend(w, recipe('first').need)).toBe(false); });
+    const w = works(); w.bag = { timber: 1, scrap: 1, cloth: 1, salt: 1 }; expect(cargo(w)).toBeCloseTo(4.2); expect(unload(w)).toBe(4); expect(cargo(w)).toBe(0); expect(spend(w, recipe('first').need)).toBe(true); expect(w.shed.timber).toBe(0); expect(spend(w, recipe('first').need)).toBe(false); });
   it('you can only choose what you have made', () => { const w = works(); expect(OPTIONS.grains(w)).toEqual([2]); finish(w, 'motor3', .5); expect(OPTIONS.grains(w)).toEqual([2, 3]); expect(w.pick.grains).toBe(3); expect(w.pick.neat).toBe(.5); });
   it('a neater motor flies a little higher, through the real flight sums', () => { const a = straightUp({ grains: 3, fuel: 'sugar', stages: 1, fins: 1 }).top, b = straightUp({ grains: 3, fuel: 'sugar', stages: 1, fins: 1, neat: 1 }).top; expect(b).toBeGreaterThan(a * 1.03); expect(b).toBeLessThan(a * 1.3); });
   it('always says what to do next, from the first plank to the last launch', () => {

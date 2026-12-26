@@ -7,7 +7,7 @@ export const MATS: Record<Mat, MatInfo> = {
   cloth: { name: 'Sailcloth', kg: .5, where: 'the harbour', isles: ['harbour', 'ring', 'home'], col: '#efe4c8' },
   scrap: { name: 'Scrap steel', kg: 1.8, where: 'Moss’s Light and the old ship', isles: ['light', 'ring', 'harbour', 'mesa'], col: '#8fa3b0' },
   copper: { name: 'Copper', kg: 1.6, where: 'the Needles and Copper Flats', isles: ['needles', 'mesa'], col: '#e08a4e' },
-  salt: { name: 'Salt', kg: .7, where: 'any beach, and the Smoking Mountain', isles: ['home', 'light', 'volcano', 'ring'], col: '#f4f1ec' },
+  salt: { name: 'Saltpetre', kg: .7, where: 'the shore at home, and the Smoking Mountain', isles: ['home', 'light', 'volcano', 'ring'], col: '#f4f1ec' },
   resin: { name: 'Resin', kg: .8, where: 'the Green Deep', isles: ['jungle', 'snow'], col: '#e8a020' },
   glass: { name: 'Mountain glass', kg: 1.0, where: 'Sefa’s Peak', isles: ['snow', 'volcano'], col: '#7fd6e0' },
   alloy: { name: 'Space alloy', kg: 1.1, where: 'Sterling Point, where Rex’s boosters come down', isles: ['rex'], col: '#c9cfe0' },
@@ -19,7 +19,7 @@ export type Step = 'saw' | 'press' | 'melt';
 export type Slot = 'motor' | 'fuel' | 'fins' | 'nose' | 'body' | 'stages' | 'wing' | 'push';
 export interface Recipe { id: string; slot: Slot; name: string; need: Need; steps: Step[]; /** the lost rocket that has the drawing in it */ plan?: string; does: string }
 export const RECIPES: Recipe[] = [
-  { id: 'first', slot: 'fins', name: 'Your first rocket', need: { timber: 2, cloth: 1 }, steps: ['saw', 'press'], does: 'Cut the fins, press the casing, and it flies.' },
+  { id: 'first', slot: 'fins', name: 'Your first rocket', need: { timber: 1, scrap: 1, cloth: 1, salt: 1 }, steps: ['saw', 'press', 'melt'], does: 'Timber for the fins and nose. Steel for the motor case. Sailcloth for the wing and parachute. Saltpetre, melted with sugar, for the fuel.' },
   { id: 'motor3', slot: 'motor', name: 'Three-block motor', plan: 'light', need: { scrap: 3, salt: 2 }, steps: ['press', 'melt'], does: 'More fuel burns at once, so it pushes harder.' },
   { id: 'wing', slot: 'wing', name: 'Long wing', plan: 'harbour', need: { cloth: 4, timber: 2 }, steps: ['saw', 'press'], does: 'You sink slower and glide a good deal further.' },
   { id: 'push2', slot: 'push', name: 'Two wing boosters', plan: 'needles', need: { copper: 2, salt: 2 }, steps: ['press', 'melt'], does: 'Two short pushes while you glide.' },
@@ -70,7 +70,7 @@ export function finish(w: Works, id: string, q: number): void {
 export const neat = (w: Works): number => w.made[w.pick.grains === 4 ? 'motor4' : w.pick.grains === 3 ? 'motor3' : 'first'] ?? 0;
 export const pushers = (w: Works): number => 'push4' in w.made ? 4 : 'push2' in w.made ? 2 : 0;
 export interface Next { text: string; /** where to go: the workshop, the pad, a lost rocket, or an island with the stuff */ to: 'shop' | 'pad' | 'gather' | 'find' | 'sky' | 'none'; mat?: Mat; find?: string; id?: string }
-const list = (l: [Mat, number][]): string => l.map(([m, k]) => `${k} ${MATS[m].name.toLowerCase()}`).join(' and ');
+const list = (l: [Mat, number][]): string => l.map(([m, k]) => `${k} ${MATS[m].name.toLowerCase()}`).join(', ').replace(/, ([^,]*)$/, ' and $1');
 /** one plain sentence: the most useful thing to do now */
 export function next(w: Works, found: readonly string[], flown: number, done: boolean, clue: (left: string[]) => [string, string] | null): Next {
   if (!('first' in w.made)) { const l = lacks(w, recipe('first').need); return l.length ? { text: `Pick up ${list(l)} by the shed`, to: 'gather', mat: l[0]![0], id: 'first' } : { text: 'Take it into the workshop and build your rocket', to: 'shop', id: 'first' }; }
