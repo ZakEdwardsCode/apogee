@@ -1,7 +1,7 @@
 /** Light, haze, sky and clouds. The haze is the sky's own colour, so far islands melt into it. */
 import * as THREE from 'three';
 export const SUN = new THREE.Vector3(.58, .52, .42).normalize();
-export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, hush: { value: 0 }, /** 0 day .. 1 night */ night: { value: 0 }, /** 0 clear .. 1 storm */ storm: { value: 0 } };
+export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, /** who the camera is looking at: leaves never come between */ me: { value: new THREE.Vector3(0, -999, 0) }, hush: { value: 0 }, /** 0 day .. 1 night */ night: { value: 0 }, /** 0 clear .. 1 storm */ storm: { value: 0 } };
 /** the colours of this moment, worked out once a frame by setHour() */
 export const L = { top: { value: new THREE.Color() }, low: { value: new THREE.Color() }, rim: { value: new THREE.Color() }, glow: { value: new THREE.Color() }, sunCol: new THREE.Color(), sunPow: 4, skyCol: new THREE.Color(), earth: new THREE.Color(), fill: 1, moon: new THREE.Vector3(-.5, .6, -.35).normalize(), flash: { value: 0 }, lit: { value: new THREE.Color(1, 1, 1) } };
 const KEY: [number, string, string, string, string, string, number, string, string, number][] = [ // hour, top, low, rim, glow, sun, power, sky fill, ground fill, fill
@@ -34,6 +34,9 @@ export function installHaze(): void {
   for (const k of ['meshlambert_frag', 'meshphysical_frag', 'meshbasic_frag'] as const) THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '#include <fog_fragment>\n#include <tonemapping_fragment>');
 }
 /** gives a three.js material what the haze needs, and an optional rewrite of its own */
+/** leaves and branches between the camera and you melt away, so standing under a tree never blinds you. Their shadows stay */
+export function clearView(s: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }): void { s.uniforms.uMe = U.me; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMe;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
+  { vec3 L = uMe - uEye, q = vHazeP - uEye; float D = dot(L, L); if (D < 900.0 && dot(q, q) < D + 9.0) { float n = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = dot(q, L) / D, u = clamp(k, 0.0, 1.0), r = length(q - L * u); if (k < .93 && r < mix(3.2, 1.2, u) + n * .9) discard; } }`); }
 export function hazy<T extends THREE.Material>(m: T, edit?: (s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) => void, key = ''): T {
   const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; s.uniforms.uNight = U.night; Object.assign(s.uniforms, SKYU); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(.3,.55,.15))) * vec3(1.06,1.0,.92), reflectedLight.indirectDiffuse, .5) * 1.55;'); edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
 }

@@ -5,7 +5,7 @@ import { MeshoptDecoder } from 'three/addons/libs/meshopt_decoder.module.js';
 import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { keepLeaves } from '../world/assets';
 import { coverAt, ground, HALF, HEIGHT, noise, PADS, slope, WET, wetKey } from './land';
-import { hazy, SKYU, U } from './air';
+import { clearView, hazy, SKYU, U } from './air';
 import { BARE, DECOR } from './build';
 import { rnd } from './shape';
 import type { Solids } from './solid';
@@ -45,7 +45,7 @@ async function loadScans(): Promise<Kind[]> { const gl = new GLTFLoader().setMes
     const low = lods[lods.length - 1]!.geo; return { lods, ...(hard ? { hull: new Float32Array((low.index ? low.toNonIndexed() : low).attributes.position!.array) } : {}) }; })); }
 function dress(M: THREE.MeshStandardMaterial, leaf: boolean, id: string): THREE.Material { if (leaf && M.map) keepLeaves(M.map); if (M.map) M.map.anisotropy = 4; const m = new THREE.MeshLambertMaterial({ map: M.map, normalMap: leaf ? null : M.normalMap, side: leaf ? THREE.DoubleSide : THREE.FrontSide, color: new THREE.Color(1, 1, 1).multiplyScalar(leaf ? (id === 'fern_02' ? 1.7 : id === 'quiver_tree_01' ? 1.5 : 1.6) : 1.9), alphaTest: leaf ? .4 : 0 }); if (leaf) m.alphaToCoverage = true; if (m.normalMap) m.normalScale.setScalar(1.2);
   return hazy(m, s => { s.vertexShader = s.vertexShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn; uniform float uT;').replace('#include <begin_vertex>', `#include <begin_vertex>\n vec4 wp = instanceMatrix * vec4(position, 1.0); vWp = wp.xyz; vWn = mat3(instanceMatrix) * normal; ${leaf && id !== 'quiver_tree_01' ? 'transformed.xz += .035 * position.y * vec2(sin(uT * 1.9 + wp.x * .7), cos(uT * 1.6 + wp.z * .6));' : ''}`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;'); if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(mix(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), normalize((viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz), .55)); vec3 nonPerturbedNormal = normal;');
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec3 vWp, vWn;'); if (!/rock|stump/.test(id)) clearView(s); if (leaf) s.fragmentShader = s.fragmentShader.replace('#include <normal_fragment_begin>', 'vec3 normal = normalize(mix(normalize(vNormal) * (gl_FrontFacing ? 1.0 : -1.0), normalize((viewMatrix * vec4(0.0,1.0,0.0,0.0)).xyz), .55)); vec3 nonPerturbedNormal = normal;');
     else s.fragmentShader = s.fragmentShader.replace('#include <map_fragment>', `#include <map_fragment>
       { vec3 n = normalize(vWn); float l = dot(diffuseColor.rgb, vec3(.3,.5,.2)); bool red = distance(vWp.xz, vec2(2850.0,250.0)) < 1300.0, vol = distance(vWp.xz, vec2(-260.0,-2700.0)) < 1500.0, peak = distance(vWp.xz, vec2(-2950.0,-1250.0)) < 1700.0; vec3 c = mix(diffuseColor.rgb, l * vec3(1.04,1.0,.93), .72); if (red) c = l * vec3(2.05,.95,.48); else if (vol) c = l * vec3(.40,.37,.37); else if (peak) c = l * vec3(1.02,1.02,1.04);
         float w = sin(vWp.x * 2.1 + vWp.y) * sin(vWp.z * 1.9 - vWp.y * 1.3) * .22; if (!red && !vol) { float hi = smoothstep(330.0, 520.0, vWp.y) * (peak ? 1.0 : 0.0); c = mix(c, vec3(.080,.125,.028) * (.5 + 2.0 * l), smoothstep(.45, .80, n.y + w) * .8 * (1.0 - hi) * smoothstep(3.0, 9.0, vWp.y)); c = mix(c, vec3(.80,.85,.93), smoothstep(.35, .60, n.y + w) * hi); } diffuseColor.rgb = c; }`); }, 'scan' + leaf + (id === 'quiver_tree_01')); }
