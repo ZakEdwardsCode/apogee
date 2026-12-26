@@ -43,3 +43,6 @@
 .tf-compass { transform: translateX(-50%) scale(.68); transform-origin: 50% 0; opacity: .8; }
 .tf-aim { transform: scale(.7); transform-origin: 100% 0; background: #14213d99; }
 .tf-checks { transform: scale(.66); transform-origin: 0 0; top: calc(var(--tv-y) + 18px); background: #14213d99; }
+.tf-now.is-chute { background: none; box-shadow: none; color: #fff; padding: 0; gap: 0 9px; } .tf-now.is-chute b { font-size: 18px; font-weight: 600; } .tf-now.is-chute span:not(.tv-g) { font-size: 15px; color: #e3eaf7; } .tf-now.is-chute .tv-g { min-width: 24px; height: 24px; font-size: 13px; border-radius: 12px; text-shadow: none; }
+.tf-cams { gap: 4px; } .tf-cams > div { background: none; padding: 0; min-height: 26px; gap: 8px; } .tf-cams b { min-width: 0; font-size: 15px; font-weight: 550; } .tf-cams .tv-g { min-width: 20px; height: 20px; padding: 0 5px; font-size: 11px; text-shadow: none; opacity: .8; }
+.tf-ticker { font-size: 15px; width: 280px; gap: 4px; } .tf-ticker .is-now b { font-size: 17px; } .tf-ticker li > i { width: 7px; height: 7px; margin-top: 7px; }

@@ -130,7 +130,7 @@ Ground ground(highp vec3 P) {
   vec3 c = vec3(0.0), n = vec3(0.0); float r = 0.0, hh = 0.0, t = 0.0;
   for (int i = 0; i < 4; i++) { float q = max(W[i] - top + 0.16, 0.0); if (q <= 0.0) continue; t += q; c += C[i] * q; r += D[i].b * uRgh[i] * q; hh += D[i].a * q; n += (i == ${cliff} ? NN : vec3(D[i].x, 0.0, -D[i].y)) * q; }
   c /= t; n /= t; r /= t; hh /= t;${CONSOLE ? ' float off = smoothstep(25.0, 160.0, dist); c = mix(c, vec3(1.0), off * 0.25); n *= 1.0 - off * 0.35;' : ''}
-  g.c = macro * clamp(c, 0.0, 2.6); g.n = normalize(N + n); g.cav = mix(0.72, 1.0, smoothstep(0.05, 0.5, hh)); g.ao = sh.b * mix(0.55, 1.0, smoothstep(0.0, 0.6, hh)); g.lit = sh.r;
+  g.c = macro * clamp(c, 0.0, 2.6); g.n = normalize(N + n); g.cav = mix(0.72, 1.0, smoothstep(0.05, 0.5, hh)); g.ao = max(sh.b, 0.3) * mix(0.55, 1.0, smoothstep(0.0, 0.6, hh)); g.lit = sh.r;
   g.c *= 1.0 + clamp(det2.x * 1.4 + det.x * 0.7 * near, -0.10, 0.10);
   ${CONSOLE ? `{ float foot = wFoot(P); g.c *= wLawn(p, nn, vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp), foot) * wMown(P, vec4(max(0.0, 1.0 - sp.r - sp.g - sp.b), sp)) * wTouched(p, clamp(log2(dist * 0.02), 0.0, 5.0)) * wFeet(P); }` : ''}
   ${''}if (P.y < uSea + 1.3) {   // wet sand, then the bed with moving light on it

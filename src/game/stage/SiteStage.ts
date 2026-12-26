@@ -123,6 +123,7 @@ export class SiteStage {
   }
   private focusMid(s: SimSnapshot): void { const b = s.bodies[0]; this.mid.set(0, b.length / 2, 0).applyQuaternion(this.q.set(b.quat[0], b.quat[1], b.quat[2], b.quat[3])); this.mid.x += b.origin[0]; this.mid.y += b.origin[1]; this.mid.z += b.origin[2]; }
 
+  private boom = new THREE.Vector3();
   private armed(dt: number): Shot {
     const s = this.shot, F = this.flow.railFoot, P = this.player.pos, L = this.craft.length = this.model.length; this.armT += dt; const { input } = this.d; input.look(this.look); input.zoom(); this.rail.boom.updateWorldMatrix(true, false); const top = this.tmp2.set(0, 0.25 + L * 0.5, 0).applyMatrix4(this.rail.boom.matrixWorld);
     this.player.update(dt, null, 0); this.player.ch.lookAt(this.mid.copy(top));
@@ -132,7 +133,11 @@ export class SiteStage {
     }
     this.d.engine.nearOverride = null; const slow = get().settings.reducedMotion ? 0 : 1, wide = this.craft.aspect < 1 ? 1.5 : 1; const g = (p: THREE.Vector3, h: number): void => { const y = this.d.world.heightAt(p.x, p.z) + h; if (p.y < y) p.y = y; };
     if (this.armCut <= 0) { // over the engineer's shoulder, long lens
-      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = TV && !this.counting ? 1.35 : 1.9; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide; s.up.set(0, 1, 0); aimOff(s, TV && !this.counting ? 0.62 : this.craft.aspect > 1 ? 0.42 : 0.3, this.counting ? -0.05 : 0.42, this.craft.aspect); s.near = 0.1; return s;
+      const d = this.tmp.subVectors(F, P).setY(0).normalize(), back = 5.6 - Math.min(0.6, this.armT * 0.04) * slow, side = TV && !this.counting ? 1.35 : 1.9; s.pos.copy(P).addScaledVector(d, -back); s.pos.x += -d.z * side; s.pos.z += d.x * side; s.pos.y = P.y + 1.75; g(s.pos, 0.8); s.target.copy(top); s.target.y = Math.min(top.y, s.pos.y + 6); s.fov = 27 * wide;
+      if (TV) { // a wall or a bed close behind: come forward of it and widen the lens to match, so nobody launches from inside a bush
+        const chest = this.mid.copy(P); chest.y += 1.2; const k = this.boom.subVectors(s.pos, chest), full = k.length(), hit = this.solids.cast(chest, k.divideScalar(full), full + 0.8, 0.2);
+        if (hit < full + 0.8) { const now = Math.max(1.5, hit - 0.8); s.pos.copy(chest).addScaledVector(k, now); s.fov = Math.min(58, 2 * Math.atan(Math.tan(s.fov * Math.PI / 360) * full / now) * 180 / Math.PI); }
+      } s.up.set(0, 1, 0); aimOff(s, TV && !this.counting ? 0.62 : this.craft.aspect > 1 ? 0.42 : 0.3, this.counting ? -0.05 : 0.42, this.craft.aspect); s.near = 0.1; return s;
     }
     const sun = Math.atan2(this.craft.sun.x, this.craft.sun.z), a = sun + (this.armCut === 1 ? 0.8 : -0.75) + this.armT * 0.03 * slow, r = this.armCut === 1 ? (1.9 + L * 1.5) * wide - this.armT * 0.12 * slow : (1 + L * 0.62) * wide;
     s.pos.set(F.x + Math.sin(a) * r, 0, F.z + Math.cos(a) * r); s.pos.y = this.d.world.heightAt(s.pos.x, s.pos.z) + (this.armCut === 1 ? 0.35 : 0.3 + L * 0.15); const k = this.tmp.subVectors(s.pos, top), free = k.length(), hit = this.solids.cast(top, k.divideScalar(free), free, 0.15); if (hit < free - 0.5) s.pos.copy(top).addScaledVector(k, Math.max(0.8, hit)); s.target.copy(top); if (this.armCut === 2) s.target.y -= L * 0.2; s.fov = 46; s.up.set(0, 1, 0); aimOff(s, this.craft.aspect > 1 ? (this.armCut === 1 ? -0.42 : 0.42) : 0, this.craft.aspect > 1 ? -0.05 : -0.4, this.craft.aspect); s.near = 0.08; return s;

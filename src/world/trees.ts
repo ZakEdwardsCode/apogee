@@ -119,7 +119,7 @@ export async function hedgeModel(bag: Bag): Promise<Model> {
 export async function bougainvillea(bag: Bag): Promise<Model> {
   const map = await bag.leafTexture('sprites/leaf_clump.webp'), mat = (tint: string, k: number) => bag.own(leafMaterial(new THREE.MeshStandardMaterial({ map, vertexColors: true, color: new THREE.Color(tint).multiplyScalar(k), roughness: .7 }), bag.sh, { sway: .02, up: .2, translucent: .4, fill: 0, round: true })), green = mat('#d8e8b0', 1.5);
   return ['#ff3a9e', '#ff5a4a'].map((c, v) => { const bloom = mat(c, 7), part = (n: number, size: number, k: number, seed: number, bulge: boolean) => { const r = rng(seed + v * 9), b = new Build(), mid = V(0, .3, 0); for (let i = 0; i < n; i++) { const y = 1 - (i + .5) / n * 1.75, q = Math.sqrt(Math.max(0, 1 - y * y)), a = i * 2.39996 + seed, d = V(Math.cos(a) * q, y, Math.sin(a) * q); leafCard(b, V(d.x * .95 * k, .55 + d.y * .62 * k, d.z * .42 * k), d.clone().add(V((r() - .5) * .8, r() * .4, (r() - .5) * .8)).normalize(), r() * 6.28, size * (.8 + r() * .4), 1, mid, .6 + .5 * (y * .5 + .5), bulge); } return bag.own(b.done()); };
-    return [[{ geometry: part(14, .85, .9, 3, true), material: green }, { geometry: part(16, .62, 1.06, 8, false), material: bloom }], [{ geometry: part(6, 1.2, .9, 3, false), material: green }, { geometry: part(8, .85, 1.06, 8, false), material: bloom }]]; });
+    return [[{ geometry: part(20, .95, 1.0, 3, true), material: green }, { geometry: part(13, .5, 1.0, 8, false), material: bloom }], [{ geometry: part(12, 1.25, 1.0, 3, false), material: green }, { geometry: part(6, .62, .95, 8, false), material: bloom }]]; });
 }
 /** tree ferns: a dark shaggy trunk under a wide parasol of fronds */
 export async function treeFernModel(bag: Bag): Promise<Model> {
