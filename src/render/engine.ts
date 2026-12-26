@@ -5,7 +5,7 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
 import { Environment } from './environment';
 import { FinishEffect } from './post';
-import { CONSOLE, Pace, STEPS } from './console';
+import { CONSOLE } from './console';
 import './calm';
 import { guard, isXbox, isXboxApp } from './guard';
 import { autoQuality } from './quality';
@@ -21,8 +21,8 @@ const TIERS: Record<Quality, Tier> = {
 };
 /** a television shows softness, and pixels are cheap next to textures */
 if (isXbox() && !isXboxApp()) TIERS.medium.mp = 2.1;
-/** 1080p to 1440p at 60: four samples a pixel in place of edge guessing, and never a sharpening filter: it turns texture into grit */
-if (CONSOLE) TIERS.high = TIERS.ultra = { ratio: 2, ao: 1, aoSamples: 12, smaa: null, msaa: 4, shafts: true, sharpen: false, floor: 0.75, mp: 3.7 };
+/** exactly 1080p, which is what the owner's television shows, never lower: four samples a pixel in place of edge guessing, and never a sharpening filter: it turns texture into grit */
+if (CONSOLE) TIERS.high = TIERS.ultra = { ratio: 1.5, ao: 1, aoSamples: 12, smaa: null, msaa: 4, shafts: true, sharpen: false, floor: 1, mp: 2.1 };
 const FAR = 300000;
 
 export class Engine implements IEngine {
@@ -64,12 +64,11 @@ export class Engine implements IEngine {
 
   /** the settings made for the Xbox app are the 'high' ones */
   private get tuned(): boolean { return CONSOLE && this.quality === 'high'; }
-  private pace = new Pace();
   /** how dark the contact shade is; grass speckles above 1.3 */
   private shade(m: 'outdoor' | 'indoor'): number { return m === 'indoor' ? (this.tuned ? 2 : 2.6) : this.tuned ? 1 : 1.3; }
 
   setQuality(q: Quality): void {
-    this.pace.reset(); this.quality = q; this.scale = CONSOLE && TIERS[q].msaa ? STEPS[0]! : 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
+    this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -161,7 +160,7 @@ export class Engine implements IEngine {
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
   }
   /** pixels per CSS pixel with nothing held back: small screens get close to their real pixels, big ones are limited by the total */
-  private full(): number { const t = TIERS[this.quality]; return Math.min(CONSOLE && t.msaa ? t.ratio : window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))); }
+  private full(): number { const t = TIERS[this.quality]; return Math.min(window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))); }
   private applySize(): void {
     const ratio = this.full() * this.scale;
     this.renderer.setPixelRatio(ratio);
@@ -250,7 +249,7 @@ export class Engine implements IEngine {
   private adapt(dt: number): void {
     if (!this.dynamicResolution || dt <= 0 || dt > 1) return;
     if (++this.seen < 4) return; // shader compilation, not frame rate
-    if (this.tuned) { const s = this.pace.add(dt); if (s !== this.scale) { this.scale = s; this.applySize(); } return; }
+    if (this.tuned) return; // always the full 1920x1080
     const eager = this.settled < 8; this.settled += dt; this.sinceScale += dt;
     // the faster of the last two frames: a lone hitch is ignored, a truly slow machine is not
     const now = Math.min(dt, this.prevDt) * 1000; this.prevDt = dt;
