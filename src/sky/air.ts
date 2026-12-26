@@ -3,14 +3,15 @@ import * as THREE from 'three';
 export const SUN = new THREE.Vector3(.58, .52, .42).normalize();
 export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, hush: { value: 0 } };
 const skyFn = /* glsl */ `
-vec3 skyCol(vec3 d){ float h = max(d.y, 0.0), s = max(dot(d, uSun), 0.0);
+vec3 skyCol(vec3 d){ float h = max(d.y + max(uEye.y, 0.0) / 105000.0, 0.0), s = max(dot(d, uSun), 0.0);
   vec3 c = mix(vec3(.40,.64,.86), vec3(.035,.17,.56), pow(h, .50)); c = mix(c, vec3(.86,.80,.68), exp(-h * 9.0) * (.10 + .55 * s * s));
+  float up = smoothstep(1500.0, 8000.0, uEye.y); c *= mix(vec3(1.0), mix(vec3(.62,.72,.88), vec3(.02,.035,.09), pow(h, .35)), up);
   return c + vec3(1.0,.78,.48) * (pow(s, 7.0) * .11 + pow(s, 70.0) * .16); }`;
 /** every material in this world hazes the same way */
 export function installHaze(): void {
   THREE.ShaderChunk.fog_pars_vertex = 'varying vec3 vHazeP;'; THREE.ShaderChunk.fog_vertex = '{ vec4 hz = inverse(viewMatrix) * mvPosition; vHazeP = hz.xyz; }';
   THREE.ShaderChunk.fog_pars_fragment = `varying vec3 vHazeP; uniform vec3 uSun; uniform vec3 uEye; ${skyFn}
-    vec4 hazeOf(vec3 p){ vec3 d = p - uEye; float L = length(d); d /= max(L, .001); float lo = min(uEye.y, p.y), hi = max(uEye.y, p.y), thin = exp(-max(lo, 0.0) / 900.0) * (.5 + .5 * exp(-max(hi - lo, 0.0) / 700.0)); return vec4(skyCol(normalize(vec3(d.x, max(d.y, .015) , d.z))), 1.0 - exp(-pow(L * thin / 7600.0, 1.3))); }`;
+    vec4 hazeOf(vec3 p){ vec3 d = p - uEye; float L = length(d); d /= max(L, .001); float lo = min(uEye.y, p.y), hi = max(uEye.y, p.y), top_ = max(hi - max(lo, 0.0), 1.0), thin = (exp(-max(lo, 0.0) / 900.0) - exp(-(max(lo, 0.0) + top_) / 900.0)) * 900.0 / top_; return vec4(skyCol(normalize(vec3(d.x, max(d.y, .015) , d.z))), 1.0 - exp(-pow(L * thin / 7600.0, 1.3))); }`;
   THREE.ShaderChunk.fog_fragment = '{ vec4 hz = hazeOf(vHazeP); gl_FragColor.rgb = mix(gl_FragColor.rgb, hz.rgb, hz.a); }';
   // haze works in the picture's own light, so it goes in before the tones are set
   for (const k of ['meshlambert_frag', 'meshphysical_frag', 'meshbasic_frag'] as const) THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '#include <fog_fragment>\n#include <tonemapping_fragment>');
@@ -20,11 +21,12 @@ export function hazy<T extends THREE.Material>(m: T, edit?: (s: { uniforms: Reco
   const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
 }
 export function makeSky(): THREE.Mesh {
-  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { uSun: U.sun, uT: U.t }, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
-    fragmentShader: `varying vec3 vD; uniform vec3 uSun; uniform float uT; ${skyFn}
+  const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { uSun: U.sun, uT: U.t, uEye: U.eye }, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
+    fragmentShader: `varying vec3 vD; uniform vec3 uSun, uEye; uniform float uT; ${skyFn}
       float h2(vec2 p){ return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); } float n2(vec2 p){ vec2 i = floor(p), f = fract(p); f = f*f*(3.0-2.0*f); return mix(mix(h2(i), h2(i+vec2(1,0)), f.x), mix(h2(i+vec2(0,1)), h2(i+vec2(1,1)), f.x), f.y); }
       void main(){ vec3 d = normalize(vD); vec3 c = skyCol(d); float s = dot(d, uSun);
-        if (d.y > .03) { vec2 p = d.xz / (d.y + .12) * 1.3 + uT * .0016; float f = n2(p * vec2(1.0, 2.6)) * .55 + n2(p * vec2(2.4, 5.8) + 4.0) * .3 + n2(p * vec2(5.0, 12.0)) * .15; c = mix(c, vec3(1.0,.98,.95), smoothstep(.52, .86, f) * smoothstep(.03, .3, d.y) * .5); }
+        if (d.y > .03) { vec2 p = d.xz / (d.y + .12) * 1.3 + uT * .0016; float f = n2(p * vec2(1.0, 2.6)) * .55 + n2(p * vec2(2.4, 5.8) + 4.0) * .3 + n2(p * vec2(5.0, 12.0)) * .15; c = mix(c, vec3(1.0,.98,.95), smoothstep(.52, .86, f) * smoothstep(.03, .3, d.y) * .5 * smoothstep(3200.0, 1400.0, uEye.y)); }
+        float st = smoothstep(3800.0, 8000.0, uEye.y) * smoothstep(.05, .4, d.y); if (st > .0) { vec3 q = d * 150.0, id = floor(q), f = fract(q) - .5; float r = fract(sin(dot(id, vec3(12.9, 78.2, 37.7))) * 43758.5); c += vec3(.95,.97,1.0) * step(.972, r) * smoothstep(.22, .0, length(f)) * st * (.4 + 40.0 * (r - .972)); }
         c += vec3(1.0,.93,.78) * smoothstep(.99935, .9997, s) * 9.0; gl_FragColor = vec4(c, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>

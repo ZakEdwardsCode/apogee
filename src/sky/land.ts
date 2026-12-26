@@ -22,8 +22,8 @@ export const isle = (id: string): Isle => ISLES.find(i => i.id === id)!;
 /** levelled ground for things that are built: x, z, flat radius, blend, height (or whatever the middle is) */
 export interface Pad { x: number; z: number; r: number; soft: number; y?: number }
 export const PADS: Pad[] = [
-  { x: 0, z: -60, r: 15, soft: 26 }, { x: 34, z: 30, r: 22, soft: 30 }, { x: 980, z: -560, r: 20, soft: 40, y: 7 }, { x: -640, z: -760, r: 20, soft: 14 }, { x: 2500, z: -3050, r: 330, soft: 90, y: 9 },
-  { x: 2790, z: 60, r: 34, soft: 40 }, { x: -2380, z: -900, r: 30, soft: 60 }, { x: -1690, z: 1130, r: 26, soft: 40 }, { x: 1790, z: -1905, r: 5, soft: 5 }, { x: -20, z: -2090, r: 20, soft: 40 },
+  { x: 0, z: -60, r: 15, soft: 26 }, { x: 34, z: 30, r: 22, soft: 30 }, { x: 980, z: -424, r: 22, soft: 34, y: 6 }, { x: -640, z: -760, r: 20, soft: 14 }, { x: 2500, z: -3050, r: 330, soft: 90, y: 9 },
+  { x: 2790, z: 60, r: 34, soft: 40 }, { x: -2380, z: -900, r: 30, soft: 60 }, { x: -1690, z: 1130, r: 26, soft: 40 }, { x: 1790, z: -1905, r: 5, soft: 5 }, { x: -20, z: -2090, r: 20, soft: 40 }, { x: -2691, z: -1674, r: 13, soft: 20, y: 958 },
 ];
 const ss = (a: number, b: number, x: number): number => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); }, mix = (a: number, b: number, t: number): number => a + (b - a) * t;
 export { ss, mix };
