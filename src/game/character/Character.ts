@@ -5,8 +5,8 @@ import { buildBody, type Face, type MatKey, type Mood } from './body';
 import { Gait } from './gait';
 import { rotateWorld, twoBone } from './ik';
 
-export type Emote = 'wave' | 'dance' | 'thumbsUp' | 'yes' | 'no' | 'jumpJoy' | 'facepalm';
-const CLIP: Record<Emote, string> = { wave: 'Wave', dance: 'Dance', thumbsUp: 'ThumbsUp', yes: 'Yes', no: 'No', jumpJoy: 'Jump', facepalm: 'No' };
+export type Emote = 'wave' | 'dance' | 'thumbsUp' | 'yes' | 'no' | 'jumpJoy' | 'facepalm' | 'sit';
+const CLIP: Record<Emote, string> = { wave: 'Wave', dance: 'Dance', thumbsUp: 'ThumbsUp', yes: 'Yes', no: 'No', jumpJoy: 'Jump', facepalm: 'No', sit: 'Sitting' };
 export const SCALE = 0.37;
 export const EYE = 1.32;
 
@@ -112,7 +112,7 @@ export class Character {
     walk.weight = base * this.wLoco * (1 - wRun); walk.time = ((G.phase - G.duty / 2 + 1.21) % 1) * walk.getClip().duration;
     run.weight = base * this.wLoco * wRun; run.time = ((G.phase - G.duty / 2 + 1.31) % 1) * run.getClip().duration;
     jump.weight = (1 - wE) * this.wAir; const k = clamp(0.5 - 0.5 * s.vy / Math.max(0.5, s.jumpSpeed), 0, 1); jump.time = lerp(0.2, 0.55, k) * jump.getClip().duration / 0.7083;
-    if (em && wE > 0) { const a = act(CLIP[em.kind]); a.weight += wE; a.time = em.t % a.getClip().duration; }
+    if (em && wE > 0) { const a = act(CLIP[em.kind]); a.weight += wE; const D = a.getClip().duration; a.time = em.kind === 'sit' ? Math.min(em.t, D - .02) : em.t % D; }
     for (const c of this.clean) { c.b.position.copy(c.p); c.b.quaternion.copy(c.q); }
     this.mixer.update(0);
     for (const c of this.clean) { c.p.copy(c.b.position); c.q.copy(c.b.quaternion); }
