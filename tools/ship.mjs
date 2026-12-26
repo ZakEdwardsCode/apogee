@@ -4,7 +4,7 @@ import { execSync } from 'node:child_process'; import { cpSync, existsSync, mkdi
 const run = (c, cwd = '.') => execSync(c, { stdio: 'inherit', cwd }), out = process.env.OUT ?? 'dist', vercel = process.env.VERCEL_BIN ?? 'npx --yes vercel@latest';
 if (!existsSync('node_modules')) run('npm ci');
 run('npx vitest run'); rmSync(out, { recursive: true, force: true }); run('npm run build'); // the build checks types too
-cpSync('server/api', `${out}/api`, { recursive: true }); for (const f of ['package.json', 'vercel.json']) cpSync(`server/${f}`, `${out}/${f}`);
+cpSync('api', `${out}/api`, { recursive: true }); for (const f of ['package.json', 'vercel.json']) cpSync(`server/${f}`, `${out}/${f}`);
 const mine = 'server/project.json', check = process.argv.includes('--check'); if (!existsSync(mine) && !check) { run(`${vercel} link --project apogee-rocket --yes`, 'server'); cpSync('server/.vercel/project.json', mine); }
 if (existsSync(mine)) { mkdirSync(`${out}/.vercel`, { recursive: true }); writeFileSync(`${out}/.vercel/project.json`, readFileSync(mine)); }
 if (check) { console.log(`\nBuilt in ${out}. Not published.`); process.exit(0); }
