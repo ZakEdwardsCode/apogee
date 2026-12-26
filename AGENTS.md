@@ -5,7 +5,16 @@ A bright 3-D rocket game. Build a rocket, carry it to the pad, launch it, get pa
 - **Phone and computer**: https://apogee-rocket.vercel.app. Screens in `src/ui/`. Leave this version alone unless the owner asks for a change to it.
 - **Xbox Series S**: the same website inside a small app on the console. Its screens live in `src/xbox/`. This is where most work goes now.
 
-Keep replies short and plain.
+Notes for whoever is helping: take ideas seriously the first time, keep replies short and plain, one step at a time, and say at once if there is a problem with an idea.
+
+## Versions you can go back to
+- `live-version`: what is on the website and the Xbox.
+- `xbox-rebuild`: the finished Xbox rebuild (new controller menus, enclosed garden, sharp 1080p picture). Tested, not published yet.
+- `main` is the newest finished work. Try new ideas on their own branch.
+To look at an old version: `git switch --detach live-version`. To carry on from it: `git switch -c my-idea live-version`.
+
+## What comes next
+The next version is an open world on its own branch, `sky`: you ride the rocket you built, let go at the top and glide to somewhere you spotted. The flight physics, the rocket builder, the formulas and the look stay. The map, the story and how it all fits together are open. Being fun comes first.
 
 ## Change something and publish it
 ```
@@ -15,7 +24,8 @@ npm run dev            # http://localhost:5173       phone and computer version
 npm run ship           # tests, builds, publishes. The first time on a computer, run: npx vercel login
 ```
 Publishing is all it takes for every version. The Xbox picks the new game up the next time it is opened; nothing is reinstalled.
-Only use the Vercel account (project `apogee-rocket`). No other account or project.
+Publish only to the Vercel project `apogee-rocket`. `server/project.json` is made on your computer the first time and is never committed.
+Show screenshots and get a yes before publishing.
 
 ## Where things are
 | Folder | What |
@@ -30,6 +40,9 @@ Only use the Vercel account (project `apogee-rocket`). No other account or proje
 | `src/learn/` | the quiet equation button |
 | `src/ui/` | phone and computer screens (React) |
 | `src/xbox/` | Xbox screens, controller menus (`pad.ts`, `Layer.tsx`, `Glyph.tsx`), frame counter, timings sent home (`probe.ts`) |
+| `src/xbox/screens/` | one file for each Xbox screen |
+| `src/render/console.ts`, `calm.ts` | picture settings for the Xbox |
+| `src/world/garden.ts` | the back garden: fence, beds, pond, steps |
 | `src/data/` | saves, save codes, files kept on the console (`local.ts`) |
 | `public/assets/` | pictures, models, land |
 | `server/api/` | save codes and console reports (Vercel functions) |
@@ -38,7 +51,7 @@ Only use the Vercel account (project `apogee-rocket`). No other account or proje
 `BRIEF.md` is the original look and writing guide.
 
 ## Rules for the Xbox version
-- 60 frames a second at 1920x1080 on a Series S. Check cost before adding things.
+- 60 frames a second at exactly 1920x1080 on a Series S: never lower, never higher, no sharpening filter (it makes everything look grainy). Check cost before adding things.
 - Never a cursor, never a scrolling web page, no phone controls. A highlighted item, D-pad or stick to move, A to choose, B to go back, LB and RB for tabs, and the button's picture beside what it does. Use `<Layer>` and `usePad` in `src/xbox/`.
 - Fill the screen, with 5% kept clear at the edges. Text at least 20px on a 1280x720 page (the console shows a page 1280 wide at 1.5x).
 - Keep the 3-D world on screen behind menus wherever possible.

@@ -5,3 +5,9 @@ dist
 *.log
 /shots
 /.asset-cache
+server/project.json
+__pycache__
+.env*
+*.pem
+*.pfx
+*.key

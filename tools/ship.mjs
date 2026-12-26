@@ -5,8 +5,9 @@ const run = (c, cwd = '.') => execSync(c, { stdio: 'inherit', cwd }), out = proc
 if (!existsSync('node_modules')) run('npm ci');
 run('npx vitest run'); rmSync(out, { recursive: true, force: true }); run('npm run build'); // the build checks types too
 cpSync('server/api', `${out}/api`, { recursive: true }); for (const f of ['package.json', 'vercel.json']) cpSync(`server/${f}`, `${out}/${f}`);
-mkdirSync(`${out}/.vercel`, { recursive: true }); writeFileSync(`${out}/.vercel/project.json`, readFileSync('server/project.json'));
-if (process.argv.includes('--check')) { console.log(`\nBuilt in ${out}. Not published.`); process.exit(0); }
+const mine = 'server/project.json', check = process.argv.includes('--check'); if (!existsSync(mine) && !check) { run(`${vercel} link --project apogee-rocket --yes`, 'server'); cpSync('server/.vercel/project.json', mine); }
+if (existsSync(mine)) { mkdirSync(`${out}/.vercel`, { recursive: true }); writeFileSync(`${out}/.vercel/project.json`, readFileSync(mine)); }
+if (check) { console.log(`\nBuilt in ${out}. Not published.`); process.exit(0); }
 run(`${vercel} deploy --prod --yes`, out);
 const name = (h) => h.match(/assets\/index-[\w-]+\.js/)?.[0], live = name(await (await fetch('https://apogee-rocket.vercel.app/', { cache: 'no-store' })).text());
 if (live !== name(readFileSync(`${out}/index.html`, 'utf8'))) { console.error('The website is still showing the old version. Run this again.'); process.exit(1); }
