@@ -19,9 +19,9 @@ If GitHub is not connected, `npm run ship` publishes from a computer instead (th
 ## Versions
 - `main`: what is live.
 - `sky`: the big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs). Finished and tested, waiting for the owner's yes. To put it live: `git switch main && git merge sky && git push`.
-- Tags to go back to: `islands-live` (first islands game), `live-version` and `xbox-rebuild` (the older workshop game).
+- Old versions, all in the history of `main`: `2dc5eae6c7` (first islands game), `1a97f6c28b` and `510afa3525` (the older workshop game). Look at one with `git switch --detach <that code>`.
 
-To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main` or delete the tags.
+To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main`: the old versions live in its history.
 
 ## Run it
 ```
