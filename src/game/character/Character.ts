@@ -131,6 +131,10 @@ export class Character {
     this.updateFace(dt);
   }
 
+  /** both hands on something (world points), after update(): a glider bar, a rocket's sides */
+  grip(l: THREE.Vector3, r: THREE.Vector3, w = 1): void {
+    this.group.updateMatrixWorld(true); for (const [arm, to, sx] of [[this.arms.L, l, 1], [this.arms.R, r, -1]] as const) { _a.copy(arm.end).applyMatrix4(arm.lower.matrixWorld); _t.copy(to).lerp(_a, 1 - w); _e.set(sx, -0.5, -0.3).applyQuaternion(this.group.quaternion); twoBone(arm.upper, arm.lower, arm.end, _t, _e); }
+  }
   /** big tubes go over the head, small ones on the right shoulder */
   get overhead(): boolean { return !!this.carry && this.carry.radius > 0.125; }
 
