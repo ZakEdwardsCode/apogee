@@ -1,7 +1,7 @@
 /** Light, haze, sky and clouds. The haze is the sky's own colour, so far islands melt into it. */
 import * as THREE from 'three';
 export const SUN = new THREE.Vector3(.58, .52, .42).normalize();
-export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, hush: { value: 0 } };
+export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, hush: { value: 0 }, /** 0 day .. 1 night */ night: { value: 0 }, /** 0 clear .. 1 storm */ storm: { value: 0 } };
 const skyFn = /* glsl */ `
 vec3 skyCol(vec3 d){ float h = max(d.y + max(uEye.y, 0.0) / 105000.0, 0.0), s = max(dot(d, uSun), 0.0);
   vec3 c = mix(vec3(.40,.64,.86), vec3(.035,.17,.56), pow(h, .50)); c = mix(c, vec3(.86,.80,.68), exp(-h * 9.0) * (.10 + .55 * s * s));
@@ -18,7 +18,7 @@ export function installHaze(): void {
 }
 /** gives a three.js material what the haze needs, and an optional rewrite of its own */
 export function hazy<T extends THREE.Material>(m: T, edit?: (s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) => void, key = ''): T {
-  const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
+  const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; s.uniforms.uNight = U.night; edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
 }
 export function makeSky(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { uSun: U.sun, uT: U.t, uEye: U.eye }, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
