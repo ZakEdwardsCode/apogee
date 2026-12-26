@@ -14,6 +14,7 @@ export interface MoveState {
   /** ground speed m/s and turn rate rad/s */
   speed: number; yawRate: number; grounded: boolean; vy: number; jumpSpeed: number; gravity: number;
   groundAt(x: number, z: number): number;
+  /** standing on something that flies: legs straight, feet not looking for the ground */ hang?: boolean;
 }
 export interface Carry { object: THREE.Object3D; /** m along the object's +Y from its origin to the balance point */ balance: number; length: number; radius: number; mass: number }
 
@@ -23,7 +24,7 @@ const _a = new V(), _b = new V(), _c = new V(), _d = new V(), _e = new V(), _t =
 const _q = new THREE.Quaternion(), _q2 = new THREE.Quaternion(), _m = new THREE.Matrix4();
 const UP = new V(0, 1, 0);
 
-interface Leg { foot: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; pos: THREE.Vector3; /** how it points when standing */ flat: THREE.Quaternion }
+interface Leg { foot: THREE.Object3D; upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; pos: THREE.Vector3; /** how it points when standing */ flat: THREE.Quaternion; /** height of the ankle over the sole */ rest: number }
 interface Arm { upper: THREE.Object3D; lower: THREE.Object3D; end: THREE.Vector3; palms: THREE.Object3D[]; knuckle: THREE.Object3D; index: THREE.Object3D; ring: THREE.Object3D; shoulder: THREE.Object3D }
 
 export class Character {
@@ -39,7 +40,7 @@ export class Character {
   private gait = new Gait(); private wLoco = 0; private wAir = 0; private at = new V(); private vel = new V(); private was = new V(); private placed = false; private bodyY = 0.52; private legLen = 0.56;
   private emote: { kind: Emote; t: number; len: number; w: number; loop: boolean } | null = null;
   private lookTarget: THREE.Vector3 | null = null; private look = { yaw: 0, pitch: 0 };
-  private carry: Carry | null = null; private wCarry = 0; private wOver = 0; private sway = { yaw: 0, vy: 0, pitch: 0, vp: 0 };
+  private wHang = 0; private carry: Carry | null = null; private wCarry = 0; private wOver = 0; private sway = { yaw: 0, vy: 0, pitch: 0, vp: 0 };
   private blink = 2; private mood: Mood = 'calm'; private moodT = 0; private time = 0; private hipDrop = 0; private slope = new THREE.Quaternion();
   /** the pose exactly as the mixer left it: the mixer only rewrites values that change, so our edits must be undone first */
   private clean: { b: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion }[];
@@ -57,7 +58,7 @@ export class Character {
     for (const c of clips) this.act.set(c.name, this.mixer.clipAction(c));
     const B = (n: string): THREE.Bone => this.bones.get(n)!;
     const body = buildBody({ bones: this.bones, root: rig }); this.meshes = body.meshes; this.materials = body.materials; this.face = body.face;
-    this.legs = (['L', 'R'] as const).map((s) => { const lower = B(`LowerLeg${s}`), foot = B(`Foot${s}`); return { foot, upper: B(`UpperLeg${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(foot.matrixWorld)), pos: new V(), flat: new THREE.Quaternion() }; });
+    this.legs = (['L', 'R'] as const).map((s) => { const lower = B(`LowerLeg${s}`), foot = B(`Foot${s}`); return { foot, upper: B(`UpperLeg${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(foot.matrixWorld)), pos: new V(), flat: new THREE.Quaternion(), rest: 0 }; });
     const arm = (s: 'L' | 'R'): Arm => { const lower = B(`LowerArm${s}`), palm = B(`Palm2${s}`); return { upper: B(`UpperArm${s}`), lower, end: lower.worldToLocal(new V().setFromMatrixPosition(palm.matrixWorld)), palms: ['Palm1', 'Palm2', 'Palm3', 'Thumb'].map((p) => B(p + s)), knuckle: B(`Middle1${s}`), index: B(`Index${s}`), ring: B(`Ring1${s}`), shoulder: B(`Shoulder${s}`) }; };
     this.arms = { L: arm('L'), R: arm('R') };
     for (const n of ['Idle', 'Walking', 'Running', 'Jump', 'WalkJump', ...new Set(Object.values(CLIP))]) { const a = this.act.get(n)!; a.play(); a.weight = 0; a.timeScale = 0; }
@@ -66,7 +67,7 @@ export class Character {
     this.lean.add(rig, ...this.meshes); this.lean.scale.setScalar(SCALE); this.group.add(this.lean, this.mount); this.group.rotation.order = 'YXZ';
     this.group.name = 'engineer';
     // how it stands, before anything moves
-    this.mixer.update(0); this.group.updateMatrixWorld(true); this.bodyY = _a.setFromMatrixPosition(this.bones.get('Body')!.matrixWorld).y; const l = this.legs[0]; this.legLen = _a.setFromMatrixPosition(l.upper.matrixWorld).distanceTo(_b.setFromMatrixPosition(l.lower.matrixWorld)) + _b.distanceTo(_c.copy(l.end).applyMatrix4(l.lower.matrixWorld)); for (const q of this.legs) q.foot.getWorldQuaternion(q.flat);
+    this.mixer.update(0); this.group.updateMatrixWorld(true); this.bodyY = _a.setFromMatrixPosition(this.bones.get('Body')!.matrixWorld).y; const l = this.legs[0]; this.legLen = _a.setFromMatrixPosition(l.upper.matrixWorld).distanceTo(_b.setFromMatrixPosition(l.lower.matrixWorld)) + _b.distanceTo(_c.copy(l.end).applyMatrix4(l.lower.matrixWorld)); for (const q of this.legs) { q.foot.getWorldQuaternion(q.flat); q.rest = Math.max(0, _a.setFromMatrixPosition(q.foot.matrixWorld).y); }
     for (const c of this.clean) { c.p.copy(c.b.position); c.q.copy(c.b.quaternion); } this.gait.onStep = (k) => { if (this.placed) this.onFootstep?.(k, clamp(this.speed / 5, 0.25, 1)); };
   }
   private speed = 0; private push = 0; private pushV = 0;
@@ -94,10 +95,10 @@ export class Character {
     this.time += dt; const act = (n: string): THREE.AnimationAction => this.act.get(n)!;
     // speed and direction as really covered on the ground, so the feet cannot disagree with the body
     const P = this.group.position, G = this.gait, far = P.distanceToSquared(this.was) > 2.25; if (!this.placed || far) { this.was.copy(P); this.vel.set(0, 0, 0); G.home(P.x, P.z, this.group.rotation.y, s.groundAt); this.placed = true; }
-    if (dt > 1e-5) this.vel.set((P.x - this.was.x) / dt, 0, (P.z - this.was.z) / dt); this.was.copy(P); this.speed = Math.min(this.vel.length(), s.speed + 0.5); const v = this.speed, wasPush = this.pushV; this.pushV = v; if (dt > 1e-5) this.push = damp(this.push, (v - wasPush) / dt, 10, dt);
+    if (dt > 1e-5) this.vel.set((P.x - this.was.x) / dt, 0, (P.z - this.was.z) / dt); this.was.copy(P); this.speed = s.hang ? 0 : Math.min(this.vel.length(), s.speed + 0.5); const v = this.speed, wasPush = this.pushV; this.pushV = v; if (dt > 1e-5) this.push = damp(this.push, (v - wasPush) / dt, 10, dt);
     if (s.grounded) G.update(dt, P.x, P.z, this.group.rotation.y, this.vel.x, this.vel.z, s.groundAt); else G.home(P.x, P.z, this.group.rotation.y, s.groundAt);
     this.wLoco = damp(this.wLoco, clamp(v / 0.7, 0, 1), 9, dt); const wRun = THREE.MathUtils.smoothstep(v, 1.6, 4.2), lowG = clamp(1 - s.gravity / 9.8, 0, 1);
-    this.wAir = damp(this.wAir, s.grounded ? 0 : 1, s.grounded ? 12 : 10, dt);
+    this.wAir = damp(this.wAir, s.grounded || s.hang ? 0 : 1, s.grounded || s.hang ? 12 : 10, dt); this.wHang = damp(this.wHang, s.hang ? 1 : 0, 14, dt);
 
     let wE = 0; const em = this.emote;
     if (em) {
@@ -124,7 +125,7 @@ export class Character {
     this.wCarry = damp(this.wCarry, this.carry ? 1 : 0, 9, dt); this.wOver = damp(this.wOver, this.overhead ? 1 : 0, 9, dt);
     this.group.updateMatrixWorld(true);
 
-    this.plantFeet(dt, s, (1 - wE) * (1 - this.wAir));
+    this.plantFeet(dt, s, (1 - wE) * (1 - this.wAir) * (1 - this.wHang));
     this.poseCarry(dt, s);
     if (em?.kind === 'facepalm') this.facepalm(em.w);
     this.poseHead(dt);
@@ -135,13 +136,18 @@ export class Character {
   grip(l: THREE.Vector3, r: THREE.Vector3, w = 1): void {
     this.group.updateMatrixWorld(true); for (const [arm, to, sx] of [[this.arms.L, l, 1], [this.arms.R, r, -1]] as const) { _a.copy(arm.end).applyMatrix4(arm.lower.matrixWorld); _t.copy(to).lerp(_a, 1 - w); _e.set(sx, -0.5, -0.3).applyQuaternion(this.group.quaternion); twoBone(arm.upper, arm.lower, arm.end, _t, _e); }
   }
+  /** both feet on something (world points), after update(): pegs on a rocket. The knees take up whatever is left */
+  feet(l: THREE.Vector3, r: THREE.Vector3, w = 1): void {
+    this.group.updateMatrixWorld(true); this.legs.forEach((g, k) => { _a.setFromMatrixPosition(g.foot.matrixWorld); g.pos.copy(k ? r : l); g.pos.addScaledVector(_c.copy(UP).applyQuaternion(this.group.quaternion), g.rest).lerp(_a, 1 - w); _q2.copy(this.group.quaternion).multiply(g.flat); g.foot.getWorldQuaternion(_q).slerp(_q2, w); g.foot.parent!.getWorldQuaternion(_q2).invert(); g.foot.quaternion.copy(_q2.multiply(_q)); _a.copy(g.pos); g.foot.parent!.worldToLocal(_a); g.foot.position.copy(_a); g.foot.updateMatrixWorld(true); _e.set(k ? -.35 : .35, 0, 1).applyQuaternion(this.group.quaternion); twoBone(g.upper, g.lower, g.end, g.pos, _e); });
+  }
+  /** how far down you have bent, metres: picking something up */ dip = 0;
   /** big tubes go over the head, small ones on the right shoulder */
   get overhead(): boolean { return !!this.carry && this.carry.radius > 0.125; }
 
   /** `w`: how much the feet belong to the gait rather than to a jump, a wave or a dance */
   private plantFeet(dt: number, s: MoveState, w: number): void {
     const gy = this.group.position.y, G = this.gait; let low = 0; if (s.grounded) for (const f of G.feet) if (f.down) low = Math.min(low, clamp(f.g - gy, -0.35, 0));
-    this.hipDrop = damp(this.hipDrop, low - this.land * 0.14 - G.crouch * w, 11, dt); const load = this.carry ? clamp(this.carry.mass / 60, 0, 0.03) : 0;
+    this.hipDrop = damp(this.hipDrop, low - this.land * 0.14 - G.crouch * w - this.dip, 11, dt); const load = this.carry ? clamp(this.carry.mass / 60, 0, 0.03) : 0;
     const body = this.bones.get('Body')!; _b.setFromMatrixPosition(body.matrixWorld); _b.y = lerp(_b.y, gy + this.bodyY + G.bob * this.wLoco, w) + this.hipDrop - load; body.parent!.worldToLocal(_b); body.position.copy(_b); body.updateMatrixWorld(true);
     _c.set(0, 0, 1).applyQuaternion(this.group.quaternion);
     this.legs.forEach((l, k) => {
