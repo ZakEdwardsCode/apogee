@@ -1,0 +1,13 @@
+// The near and far version of every tree and plant, side by side at one distance: they should look like the same plant. Writes shots/levels*.png and prints how far apart their colour and size are.
+module.exports=async({run,shot,p})=>{await run(.1,{b:[0]});await run(.5);await p.addStyleTag({content:'.hud,.talk,.hint,.fps,.top{visibility:hidden!important}'});
+const kinds=[[0,2],[2,2],[4,2],[6,2],[8,2],[10,2],[12,2],[14,2],[16,2],[18,2]];
+const r=await p.evaluate(kinds=>{const s=__sky;s.save.hour=10.5;s.hero.place(300,300,-2.3);s.hero.pos.y=420;s.hero.mode='glide';s.step(1e-4,false);const G=s.plants.group,cam=s.cam,out=[],g=s.R.getContext();
+ const Mx=cam.matrix.constructor,all=[...G.children],keep=[];const W=1280,Hh=720;const c=document.createElement('canvas');c.width=W;c.height=Hh;const x=c.getContext('2d',{willReadFrequently:true});window.__sheet=[];
+ for(const [at,n] of kinds){const row=[];for(let u=0;u<n;u++){const m0=all[at+u],m=new m0.constructor(m0.geometry.clone(),m0.material,1);const f=m.geometry.attributes.aF;f.array[0]=0;f.array[1]=1e8;f.needsUpdate=true;m.instanceColor=m0.instanceColor.clone();m.instanceColor.array.fill(1);m.frustumCulled=false;m.receiveShadow=false;
+   m0.geometry.computeBoundingBox();const b=all[at].geometry.boundingBox;const H=b.max.y;const fwd=new cam.position.constructor();cam.getWorldDirection(fwd);const D=H*2.4;const M=new Mx();M.setPosition(cam.position.x+fwd.x*D,cam.position.y+fwd.y*D-H*.5,cam.position.z+fwd.z*D);m.setMatrixAt(0,M);
+   const vis=s.plants.group.children.map(q=>q.visible);G.children.forEach(q=>q.visible=false);const snap=()=>{const hv=s.hero.ch.group.visible;s.R.info.reset();s.hero.ch.group.visible=false;s.hero.wing.visible=false;let root=G;while(root.parent)root=root.parent;s.R.setRenderTarget(null);const uE=s.U.eye.value;uE.copy(cam.position);s.R.render(root,cam);x.drawImage(s.R.domElement,0,0,W,Hh);s.hero.ch.group.visible=hv;return x.getImageData(0,0,W,Hh)};
+   const A=snap();G.add(m);const B=snap();G.remove(m);let cnt=0,sum=[0,0,0],y0=1e9,y1=0,x0=1e9,x1=0;for(let i=0;i<W*Hh;i++){const k=i*4,d=Math.abs(A.data[k]-B.data[k])+Math.abs(A.data[k+1]-B.data[k+1])+Math.abs(A.data[k+2]-B.data[k+2]);if(d>24){cnt++;for(let q=0;q<3;q++)sum[q]+=B.data[k+q];const X=i%W,Y=(i/W)|0;if(X<x0)x0=X;if(X>x1)x1=X;if(Y<y0)y0=Y;if(Y>y1)y1=Y}}
+   row.push({fill:cnt,rgb:sum.map(v=>Math.round(v/Math.max(1,cnt))),w:x1-x0,h:y1-y0});window.__sheet.push(c.toDataURL('image/jpeg',.8));}
+  out.push([at,row])}return out},kinds);
+for(const [k,row] of r)console.log(k,row.map(q=>`${q.w}x${q.h} fill ${q.fill} rgb ${q.rgb}`).join(' | '));
+const im=await p.evaluate(()=>window.__sheet);require('fs').writeFileSync(require('path').join(__dirname,'../../shots/levels.json'),JSON.stringify(im));}

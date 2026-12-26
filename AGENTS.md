@@ -4,7 +4,7 @@ A bright 3-D rocket game: ride the rocket you built over a sea of islands, let g
 - **Phone and computer**: https://apogee-rocket.vercel.app
 - **Xbox Series S**: the same website inside a small app on the console (`?app=xbox`). It picks up a new version when the app is closed and opened again. Nothing is reinstalled.
 
-The game people play is `index.html` and `src/sky/` (see "The game" further down). The older workshop game is still at `/classic.html`; leave it alone unless asked.
+The game people play is `index.html` and `src/sky/` (see "The game" further down). There is only one game here.
 
 The owner is not a programmer and often uses a phone. Do the work rather than explaining how. Keep replies short and plain, one step at a time. Take ideas seriously the first time, and say at once if there is a problem with one.
 
@@ -28,6 +28,7 @@ https://apogee-rocket.vercel.app/update lets the owner change the game with any 
 - `main`: what is live.
 - The big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs) went live on 26 December 2026. The version before it is `ff57a2b`.
 - The solid-world update (nothing can be walked through, carrying, markers on the real rocket, steadier trees, cheaper ground) went live later the same day. The version before it is `1c40c0e`.
+- The steady update (one size and shape for every plant, rock with real depth, a camera that never throws you about, the old workshop game removed) followed. The version before it is `d78724e`.
 - Old versions, all in the history of `main`: `2dc5eae6c7` (first islands game), `1a97f6c28b` and `510afa3525` (the older workshop game). Look at one with `git switch --detach <that code>`.
 
 To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main`: the old versions live in its history.
@@ -44,20 +45,15 @@ Needs Node 22 or newer.
 ## Where things are
 | Folder | What |
 |---|---|
-| `src/core/` | shared types, the one game store (`store.ts`), sites, defaults |
-| `src/game/` | the loop (`Game.ts`), walking and carrying (`field/`), cameras, the character, `stage/` |
+| `src/sky/` | the whole game: land, trees, buildings, rocket, story, menus |
 | `src/sim/` | flight physics. Real formulas, tested. Do not fudge them for effect |
-| `src/render/` | sky, sea, clouds, shadows, after-effects, quality levels, `guard.ts` (what a device can take) |
-| `src/world/` | land, trees, grass, buildings, the growing base |
-| `src/workshop/`, `src/rocket/`, `src/vfx/`, `src/audio/` | the shed, the rocket model, smoke and flame, sound (made in code, no files) |
-| `src/career/` | jobs, money, parts, days, story |
-| `src/learn/` | the quiet equation button |
-| `src/ui/` | phone and computer screens (React) |
-| `src/xbox/` | Xbox screens, controller menus (`pad.ts`, `Layer.tsx`, `Glyph.tsx`), frame counter, timings sent home (`probe.ts`) |
-| `src/xbox/screens/` | one file for each Xbox screen |
-| `src/render/console.ts`, `calm.ts` | picture settings for the Xbox |
-| `src/world/garden.ts` | the back garden: fence, beds, pond, steps |
-| `src/data/` | saves, save codes, files kept on the console (`local.ts`) |
+| `src/core/` | shared types, launch sites, defaults |
+| `src/game/character/` | the character: body, walking, hands |
+| `src/audio/` | sound, made in code, no files |
+| `src/career/parts.ts` | rocket parts |
+| `src/render/guard.ts` | what a device can take, and reports from the console |
+| `src/world/` | loading models and pictures |
+| `src/update/` | the update page |
 | `public/assets/` | pictures, models, land |
 | `api/` | save codes and console reports (Vercel functions) |
 | `xbox/` | the console app itself (Rust). Rarely needs touching |
@@ -66,7 +62,7 @@ Needs Node 22 or newer.
 
 ## Rules for the Xbox version
 - 60 frames a second at exactly 1920x1080 on a Series S: never lower, never higher, no sharpening filter (it makes everything look grainy). Check cost before adding things.
-- Never a cursor, never a scrolling web page, no phone controls. A highlighted item, D-pad or stick to move, A to choose, B to go back, LB and RB for tabs, and the button's picture beside what it does. Use `<Layer>` and `usePad` in `src/xbox/`.
+- Never a cursor, never a scrolling web page, no phone controls. A highlighted item, D-pad or stick to move, A to choose, B to go back, LB and RB for tabs, and the button's picture beside what it does.
 - Fill the screen, with 5% kept clear at the edges. Text at least 20px on a 1280x720 page (the console shows a page 1280 wide at 1.5x).
 - Keep the 3-D world on screen behind menus wherever possible.
 
@@ -79,7 +75,7 @@ Needs Node 22 or newer.
 - Nothing about the player goes in reports. No passwords or keys in this folder.
 
 ## Seeing how the console is doing
-The Xbox posts to `/api/report`: `kind: "speed"` every 15 s (frame time, drawing time for each part), `steady`, `lost`, and the app's own start-up steps.
+The Xbox posts to `/api/report` every minute: frame rate, `cpu` (all the game's own work in a frame, ms), `draw` (the part of it spent handing the picture over), `sums` (two million plain sums: about 5 to 15 ms on a healthy machine, far more if the code is being run the slow way), and the app's own start-up steps.
 Read them with `npx vercel logs --environment production --since 1h --query PICTURE --json` from a folder that has been published from.
 App type must be **Game** in Dev Home (View button, View details). As an App it gets 1 GB of memory and the graphics crash.
 
@@ -89,10 +85,10 @@ Needs Linux, Rust nightly, lld, llvm, `xwin`, Microsoft's `makemsix`, `osslsignc
 Install: open the address shown in Dev Home on a phone on the same Wi-Fi, Add, choose the `.appx`. Then set it to Game before opening.
 
 ## Testing without a console
-Playwright works with software drawing (slow, but right). `?debug&manual` gives `window.__apogee` to jump about: see `src/game/debug.ts`. `?probe` turns the timings on.
+Playwright works with software drawing (slow, but right). `?debug&manual` gives `window.__sky`.
 
 ## The game: `index.html` and `src/sky/`
-You ride the rocket, let go at the top and glide. This is what the website and the Xbox open. The older workshop game is still there at `/classic.html` (`src/main.tsx`); `tools/save.cjs`, `career.cjs` and `e2e.cjs` test that one, so give them its address.
+You ride the rocket, let go at the top and glide. This is what the website and the Xbox open. 
 - On a console it posts its real frame rate to `/api/report` (`tell60` in `main.ts`). Read it with `vercel logs --query PICTURE` within the hour.
 - `land.ts` island shapes, `terrain.ts` ground and sea, `air.ts` sky, haze and clouds, `plants.ts` trees and grass, `places.ts` buildings and the eight lost rockets, `world.ts` people and beacons.
 - `rocket.ts` uses the real flight physics in `src/sim`. `hero.ts` is how everything feels: running, riding, gliding, camera. `main.ts` is the story and the rules, `hud.ts` the words on screen.
@@ -102,7 +98,12 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - The loop: gather (`gather.ts`) → Blueprint page (`plan.ts`) → make by hand (`make.ts`: saw, press, melt) → fitted on the stand (`yard.ts`) → fly. Materials, recipes and what comes next are data in `craft.ts`. Hoop courses are in `runs.ts`.
 - Solid things: `solid.ts`. Anything built with `put()` is solid. Things that come and go are added to `world.more` with a test for whether they are there, and round upright things (people, heaps) to `hero.posts` by `upright()` in `main.ts`. `bar()` in `hero.ts` checks the whole way from the last place to the new one, so speed never gets you through. Add something new? Make it solid.
 - Carrying: `Arms` in `gather.ts` shows the bag in both arms, or on the back in the air. B puts it down (`gather.put`, saved in `loose`). It is only unloaded beside the workshop.
-- Plants: each has its own reach (`aF`) and grows in smoothly in the vertex shader. Never shorten what is drawn to gain speed; that is what flickers. Ground is painted after what stands on it, nearest first.
+- Nothing may change size, shape or colour as you move. That was the owner's biggest complaint. Three rules keep it that way:
+  - Plants keep one size. Each level of detail has a stretch of distance (`aF`) and melts dot by dot into the next (`grows` in `plants.ts`). A far tree is a photograph of the real near one, from 24 sides (`farCard` in `trees.ts`), so both look the same.
+  - Ground colour follows the smooth slope (`gN`), never the triangles it is drawn with. Those are rebuilt as you move. Grass uses the same sum (`LIE`), so it never stands on bare rock.
+  - The camera moves with you first and only then catches up (`camera` in `hero.ts`). Shadows move in whole dots of their own picture.
+- Rock has depth: `lay` in `terrain.ts` slides high stones over low ones and shades them from the sun. `DEEP` says how much. Steep walls are always laid from the side, never from above, or they smear.
+- Ground is painted after what stands on it, nearest first.
 - `src/sky/model.ts`: every rocket is drawn by `Craft`, from the same design the flight sums use. Parts are tagged so they can be shown or slid into place one at a time.
 - `src/sky/hero.ts`: walking, riding, gliding. A launch takes `HOLD` seconds: stand it up, climb on, clip in, and from `IGN` onwards the motor is burning. `feel` is the g your body feels; it bends the knees.
 - `src/sky/chute.ts`: parachutes and the launch stand. After you let go, `hero.away` stays true until your rocket has come down beside you.
@@ -121,6 +122,8 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `node tools/play/run.cjs ./walls.cjs` walks into every building to check nothing can be walked through.
 - `PART=0` and `PART=1 node tools/play/run.cjs ./through.cjs` run, jump and glide into every wall, lost rocket, person and heap on the map. Both must say 0.
 - `WHERE=walk` or `WHERE=fly`, with `SLOW=4`, `node tools/play/run.cjs ./pop.cjs` lists anything that appears or vanishes in view.
+- `node tools/play/run.cjs ./still.cjs` launches at uneven frame times and says how many pixels you jump. Once you are off the stand it must stay under 5.
+- `node tools/play/run.cjs ./levels.cjs` puts the near and far version of each plant side by side. Size and colour must match.
 - `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
 - `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
 The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.
