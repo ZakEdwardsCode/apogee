@@ -84,6 +84,12 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `?debug&manual` gives `window.__sky.step(dt, draw)` so tests can play faster than real time.
 
 ### Newer parts of the sky game
+- The loop: gather (`gather.ts`) → Blueprint page (`plan.ts`) → make by hand (`make.ts`: saw, press, melt) → fitted on the stand (`yard.ts`) → fly. Materials, recipes and what comes next are data in `craft.ts`. Hoop courses are in `runs.ts`.
+- `src/sky/model.ts`: every rocket is drawn by `Craft`, from the same design the flight sums use. Parts are tagged so they can be shown or slid into place one at a time.
+- `src/sky/hero.ts`: walking, riding, gliding. A launch takes `HOLD` seconds: stand it up, climb on, clip in, and from `IGN` onwards the motor is burning. `feel` is the g your body feels; it bends the knees.
+- `src/sky/chute.ts`: parachutes and the launch stand. After you let go, `hero.away` stays true until your rocket has come down beside you.
+- `src/sky/hud.ts`: the altimeter, climb dial and compass.
+- The save key is `apogee.sky.v2`.
 - `src/sky/lab.ts`: the learning. `begin/note/end` record a flight, `show('card')` is the flight card, `show('bench')` the workshop. Plain words first; X swaps to the real sums. Numbers come from `rocket.ts`, never made up.
 - `src/sky/air.ts` `setHour(h)`: one table of colours by hour. Every shader reads the shared `SKYU` values, so new shaders should spread `...SKYU` and multiply by `cLit`.
 - `src/sky/post.ts`: glow and sun rays. No grain, no sharpening, always the full picture size.
