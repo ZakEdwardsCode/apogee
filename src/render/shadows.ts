@@ -135,7 +135,7 @@ export class SunShadow {
       if (i === 0) this.light.shadow.matrix.set(0.5, 0, 0, 0.5, 0, 0.5, 0, 0.5, 0, 0, 0.5, 0.5, 0, 0, 0, 1).multiply(this.inv);
     }
     const s = this.light.shadow;
-    s.normalBias = Math.max(0.012, (2 * this.r0) / size * 1.6);
-    s.bias = -((2 * this.r0) / size * 1.2) / (DEPTH * 2);
+    s.normalBias = Math.max(0.012, (2 * this.r0) / size * (CONSOLE ? 2.8 : 1.6)); // without the spun pattern to hide it, a surface nearly edge-on to the sun would shade itself in stripes
+    s.bias = -((2 * this.r0) / size * (CONSOLE ? 2 : 1.2)) / (DEPTH * 2);
   }
 }

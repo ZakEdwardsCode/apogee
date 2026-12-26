@@ -5,7 +5,7 @@ const FRAG = /* glsl */ `
 uniform float uExposure, uSat, uWarm, uVig, uFlare, uShaft, uSharp, uTimeN; uniform vec3 uSunPos; // xy = uv, z = visible 0..1
 // Filmic shoulder and toe on a straight mid-section (after Uchimura), so mid-tones keep their colour
 vec3 curve(vec3 x) {
-  const float P = 1.0, a = 1.08, m = 0.24, l = 0.36, c = 1.28;
+  const float P = 1.0, a = 1.08, m = 0.24, l = 0.36, c = TOE;
   const float l0 = ((P - m) * l) / a, S0 = m + l0, S1 = m + a * l0, C2 = (a * P) / (P - S1);
   vec3 w0 = 1.0 - smoothstep(0.0, m, x), w2 = step(m + l0, x), w1 = 1.0 - w0 - w2;
   return m * pow(max(x, 0.0) / m, vec3(c)) * w0 + (m + a * (x - m)) * w1 + (P - (P - S1) * exp(-C2 * (x - S0) / P)) * w2;
@@ -61,10 +61,10 @@ void mainImage(const in vec4 inputColor, const in vec2 uv, out vec4 outputColor)
 
 /** Sun flare, light shafts, sharpening, exposure, tone curve and grade in one full-screen pass. */
 export class FinishEffect extends Effect {
-  constructor(opts: { shafts: boolean; sharpen: boolean }) {
+  constructor(opts: { shafts: boolean; sharpen: boolean; /** softer shadows in the tone curve */ gentle?: boolean }) {
     super('FinishEffect', FRAG, {
       blendFunction: BlendFunction.SRC, attributes: EffectAttribute.CONVOLUTION,
-      defines: new Map<string, string>([...(opts.shafts ? [['SHAFTS', '1'] as [string, string]] : []), ...(opts.sharpen ? [['SHARPEN', '1'] as [string, string]] : [])]),
+      defines: new Map<string, string>([['TOE', opts.gentle ? '1.17' : '1.28'], ...(opts.shafts ? [['SHAFTS', '1'] as [string, string]] : []), ...(opts.sharpen ? [['SHARPEN', '1'] as [string, string]] : [])]),
       uniforms: new Map<string, THREE.Uniform>([
         ['uExposure', new THREE.Uniform(1)], ['uSat', new THREE.Uniform(1.1)], ['uWarm', new THREE.Uniform(0.02)], ['uVig', new THREE.Uniform(0.28)],
         ['uFlare', new THREE.Uniform(1)], ['uShaft', new THREE.Uniform(0.35)], ['uSharp', new THREE.Uniform(0.35)], ['uTimeN', new THREE.Uniform(0)], ['uSunPos', new THREE.Uniform(new THREE.Vector3())],

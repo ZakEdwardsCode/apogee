@@ -11,6 +11,8 @@ declare module 'n8ao' {
     autoDetectTransparency: boolean; autosetGamma: boolean;
     effectShaderQuad: { material: ShaderMaterial };
     configureAOPass(depth: number, ortho: boolean): void;
+    effectCompositerQuad: { material: ShaderMaterial };
+    configureEffectCompositer(depth: number, ortho: boolean): void;
     setSize(w: number, h: number): void;
   }
 }

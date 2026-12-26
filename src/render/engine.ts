@@ -5,7 +5,8 @@ import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
 import type { FrameCtx, IEngine, Quality } from '@/core/contracts';
 import { Environment } from './environment';
 import { FinishEffect } from './post';
-import { CONSOLE, Pace } from './console';
+import { CONSOLE, Pace, STEPS } from './console';
+import './calm';
 import { guard, isXbox, isXboxApp } from './guard';
 import { autoQuality } from './quality';
 
@@ -20,8 +21,8 @@ const TIERS: Record<Quality, Tier> = {
 };
 /** a television shows softness, and pixels are cheap next to textures */
 if (isXbox() && !isXboxApp()) TIERS.medium.mp = 2.1;
-/** 1920x1080 at 60: four samples a pixel in place of edge guessing, sharpening and speckled contact shade */
-if (CONSOLE) TIERS.high = { ratio: 1.5, ao: 0, aoSamples: 0, smaa: null, msaa: 4, shafts: true, sharpen: false, floor: 0.75, mp: 2.1 };
+/** 1080p to 1440p at 60: four samples a pixel in place of edge guessing, and never a sharpening filter: it turns texture into grit */
+if (CONSOLE) TIERS.high = TIERS.ultra = { ratio: 2, ao: 1, aoSamples: 12, smaa: null, msaa: 4, shafts: true, sharpen: false, floor: 0.75, mp: 3.7 };
 const FAR = 300000;
 
 export class Engine implements IEngine {
@@ -64,9 +65,11 @@ export class Engine implements IEngine {
   /** the settings made for the Xbox app are the 'high' ones */
   private get tuned(): boolean { return CONSOLE && this.quality === 'high'; }
   private pace = new Pace();
+  /** how dark the contact shade is; grass speckles above 1.3 */
+  private shade(m: 'outdoor' | 'indoor'): number { return m === 'indoor' ? (this.tuned ? 2 : 2.6) : this.tuned ? 1 : 1.3; }
 
   setQuality(q: Quality): void {
-    this.pace.reset(); this.quality = q; this.scale = 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
+    this.pace.reset(); this.quality = q; this.scale = CONSOLE && TIERS[q].msaa ? STEPS[0]! : 1; this.ms = 16; this.sinceScale = 0; this.seen = 0; this.settled = 0; this.hold = 0; this.capped = 0;
     this.environment.setQuality(q);
     this.build(); this.resize(this.w, this.h);
   }
@@ -90,8 +93,20 @@ export class Engine implements IEngine {
         m.needsUpdate = true;
       };
       ao.configureAOPass(0 as number, false);
+      if (this.tuned) {
+        // along a thin blade nothing nearby matches, and nothing divided by nothing is a black dot: leave those pixels unshaded
+        const join = ao.configureEffectCompositer.bind(ao);
+        ao.configureEffectCompositer = (d, o) => {
+          join(d, o);
+          const m = ao.effectCompositerQuad.material;
+          m.fragmentShader = m.fragmentShader.replace('if (totalWeight == 0.0) {\n            texel = texture2D(tDiffuse, vUv);', 'if (!(totalWeight > 0.02)) {\n            texel = vec4(1.0);').replace('float finalAo = pow(texel.r, intensity);', 'float finalAo = texel.r >= 0.0 ? max(pow(texel.r, intensity), 0.3) : 1.0;');
+          m.needsUpdate = true;
+        };
+        ao.configureEffectCompositer(0 as number, false);
+      }
       ao.autoDetectTransparency = false; ao.autosetGamma = false;
-      Object.assign(ao.configuration, { gammaCorrection: false, transparencyAware: false, aoSamples: t.aoSamples, denoiseSamples: t.ao === 2 ? 8 : 6, denoiseRadius: 10, aoRadius: 1.6, distanceFalloff: 1, intensity: this.mode === 'indoor' ? 2.6 : 1.3 /* grass speckles above this */, halfRes: t.ao === 1 });
+      Object.assign(ao.configuration, { gammaCorrection: false, transparencyAware: false, aoSamples: t.aoSamples, denoiseSamples: t.ao === 2 ? 8 : 6, denoiseRadius: 10, aoRadius: 1.6, distanceFalloff: 1, intensity: this.shade(this.mode), halfRes: t.ao === 1 });
+      if (this.tuned) Object.assign(ao.configuration, { denoiseSamples: 8, denoiseIterations: 3, denoiseRadius: 12 }); // smooth, not speckled
       ao.configuration.color.set(0.02, 0.025, 0.05);
       c.addPass(ao);
     }
@@ -101,7 +116,7 @@ export class Engine implements IEngine {
       const l = this.bloom.luminancePass.fullscreenMaterial as THREE.ShaderMaterial;
       l.fragmentShader = l.fragmentShader.replace('texture2D(inputBuffer,vUv);', 'texture2D(inputBuffer,vUv);texel.rgb=min(max(texel.rgb,vec3(0.0)),vec3(400.0));if(!(dot(texel.rgb,vec3(1.0))>=0.0))texel=vec4(0.0);'); l.needsUpdate = true;
     }
-    this.finish = new FinishEffect({ shafts: t.shafts, sharpen: t.sharpen });
+    this.finish = new FinishEffect({ shafts: t.shafts, sharpen: t.sharpen, gentle: this.tuned });
     // two passes: the grade reads its neighbours, so bloom has to be in the picture already. Without sharpening one will do.
     if (this.tuned) c.addPass(new EffectPass(this.camera, this.bloom, this.finish));
     else { c.addPass(new EffectPass(this.camera, this.bloom)); c.addPass(new EffectPass(this.camera, this.finish)); }
@@ -110,7 +125,7 @@ export class Engine implements IEngine {
   }
 
   setMode(mode: 'outdoor' | 'indoor'): void {
-    this.mode = mode; if (this.ao) this.ao.configuration.intensity = mode === 'indoor' ? 2.6 : 1.3;
+    this.mode = mode; if (this.ao) this.ao.configuration.intensity = this.shade(mode);
     if (mode === 'indoor') {
       this.scene.remove(this.environment.group);
       if (!this.indoorEnv) { const p = new THREE.PMREMGenerator(this.renderer); const room = new RoomEnvironment(); this.indoorEnv = p.fromScene(room, 0.03); room.dispose(); p.dispose(); }
@@ -146,7 +161,7 @@ export class Engine implements IEngine {
     this.camera.aspect = this.w / this.h; this.camera.updateProjectionMatrix();
   }
   /** pixels per CSS pixel with nothing held back: small screens get close to their real pixels, big ones are limited by the total */
-  private full(): number { const t = TIERS[this.quality]; return Math.min(window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))); }
+  private full(): number { const t = TIERS[this.quality]; return Math.min(CONSOLE && t.msaa ? t.ratio : window.devicePixelRatio || 1, t.ratio, Math.sqrt(t.mp * 1e6 / (this.w * this.h))); }
   private applySize(): void {
     const ratio = this.full() * this.scale;
     this.renderer.setPixelRatio(ratio);
