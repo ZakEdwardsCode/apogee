@@ -54,6 +54,8 @@ function raw(x: number, z: number): number {
   }
   return H;
 }
+/** 6 m squares with a stream in them, so nothing grows there */
+export const WET = new Set<number>(), wetKey = (x: number, z: number): number => Math.floor((x + HALF) / 6) * 8192 + Math.floor((z + HALF) / 6);
 export const H = new Float32Array(N * N), COVER = new Uint8Array(N * N * 4), NORMAL = new Uint8Array(N * N * 4);
 /** the highest and lowest ground in each block, for what can be skipped */
 export const BLOCK = 16, NB = N / BLOCK, LO = new Float32Array(NB * NB), HI = new Float32Array(NB * NB);
