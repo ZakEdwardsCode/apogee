@@ -1,0 +1,20 @@
+name: Check the change
+# When a change does not pass, writes the reason on the pull request. The /update page shows it so it can go back to the AI.
+on: { pull_request: {} }
+permissions: { contents: read, pull-requests: write }
+jobs:
+  check:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: set -o pipefail; (npx tsc --noEmit && npm test && npm run build) 2>&1 | tee log.txt
+        shell: bash
+      - if: failure()
+        env: { GH_TOKEN: '${{ github.token }}', N: '${{ github.event.number }}' }
+        run: |
+          { echo 'APOGEE-CHECK-FAILED'; echo '```'; grep -E 'error TS|FAIL|Error:|✗|×' log.txt | head -40 | cut -c1-400; echo '...'; tail -25 log.txt | cut -c1-400; echo '```'; } > note.md
+          gh pr comment "$N" --repo "$GITHUB_REPOSITORY" --body-file note.md
