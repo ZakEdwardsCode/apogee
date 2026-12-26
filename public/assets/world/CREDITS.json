@@ -748,11 +748,183 @@
    "licence": "CC0-1.0",
    "url": "https://polyhaven.com/a/island_tree_02",
    "changes": "leaves recomposed into sprites/leaf_clump.webp and broad_far.webp"
+  },
+  {
+   "id": "rocky_terrain_02",
+   "kind": "texture",
+   "name": "Rocky Terrain 02",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rocky_terrain_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "forrest_ground_01",
+   "kind": "texture",
+   "name": "Forest Ground 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/forrest_ground_01",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "sand_01",
+   "kind": "texture",
+   "name": "Sand 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/sand_01",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "marble_cliff_03",
+   "kind": "texture",
+   "name": "Marble Cliff 03",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/marble_cliff_03",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "aerial_rocks_02",
+   "kind": "texture",
+   "name": "Aerial Rocks 02",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/aerial_rocks_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "red_mud_stones",
+   "kind": "texture",
+   "name": "Red Mud Stones",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/red_mud_stones",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "dark_rock_02",
+   "kind": "texture",
+   "name": "Dark Rock 02",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/dark_rock_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "terrain_red_01",
+   "kind": "texture",
+   "name": "Terrain Red 01",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/terrain_red_01",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "rock_ground",
+   "kind": "texture",
+   "name": "Rock Ground",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rock_ground",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "painted_plaster_wall",
+   "kind": "texture",
+   "name": "Painted Plaster Wall",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/painted_plaster_wall",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "brown_planks_09",
+   "kind": "texture",
+   "name": "Brown Planks 09",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/brown_planks_09",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "blue_metal_plate",
+   "kind": "texture",
+   "name": "Blue Metal Plate",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/blue_metal_plate",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "rustic_stone_wall_02",
+   "kind": "texture",
+   "name": "Rustic Stone Wall 02",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rustic_stone_wall_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "clay_roof_tiles_02",
+   "kind": "texture",
+   "name": "Clay Roof Tiles 02",
+   "author": "Amal Kumar",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/clay_roof_tiles_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "concrete_layers_02",
+   "kind": "texture",
+   "name": "Concrete Layers 02",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/concrete_layers_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "weathered_plank_siding",
+   "kind": "texture",
+   "name": "Weathered Plank Siding",
+   "author": "Dimitrios Savva",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/weathered_plank_siding",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "medieval_blocks_03",
+   "kind": "texture",
+   "name": "Medieval Blocks 03",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/medieval_blocks_03",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "rusty_metal_02",
+   "kind": "texture",
+   "name": "Rusty Metal 02",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/rusty_metal_02",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
+  },
+  {
+   "id": "cobblestone_floor_08",
+   "kind": "texture",
+   "name": "Cobblestone Floor 08",
+   "author": "Rob Tuytel",
+   "licence": "CC0-1.0",
+   "url": "https://polyhaven.com/a/cobblestone_floor_08",
+   "changes": "resized, recoloured, re-encoded into assets/sky"
   }
  ],
  "own": [
-  "terrain/* generated by tools/world/bake_terrain.py",
+  "cradle, rail rack, console, pads, signs, buildings, jetty and boat are modelled in code in src/world",
+  "sky/clouds.webp grown by tools/world/build_sky_clouds.py",
   "sprites/* drawn or rendered by tools/world/build_sprites.py, build_leaves.py and build_far.py",
-  "cradle, rail rack, console, pads, signs, buildings, jetty and boat are modelled in code in src/world"
+  "terrain/* generated by tools/world/bake_terrain.py"
  ]
 }

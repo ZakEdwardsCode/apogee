@@ -16,6 +16,7 @@ Pushing to GitHub is all it takes. Vercel builds every push:
 So: make a branch, change things, run `npm test` and `npm run build`, play it, show the owner pictures, get a yes, then merge into `main` and push. No Vercel sign-in or password is needed.
 If GitHub is not connected, `npm run ship` publishes from a computer instead (the first time, run `npx vercel login`).
 
+The test link of a branch asks for the owner's Vercel sign-in. The finished build shows up beside the commit on GitHub.
 ## The update page
 https://apogee-rocket.vercel.app/update lets the owner change the game with any chat AI, with no GitHub connector. It copies a message for the AI, takes its answer back, and opens a pull request. When Vercel's tests and build pass, they try it and tap Make it live.
 - `src/update/` is the page. It talks to GitHub from the browser with a key kept only on the owner's device. Never log it, send it anywhere else or put it in the code.
@@ -25,7 +26,7 @@ https://apogee-rocket.vercel.app/update lets the owner change the game with any 
 
 ## Versions
 - `main`: what is live.
-- `sky`: the big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs). Finished and tested, waiting for the owner's yes. To put it live: `git switch main && git merge sky && git push`.
+- The big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs) went live on 26 December 2026. The version before it is `ff57a2b`.
 - Old versions, all in the history of `main`: `2dc5eae6c7` (first islands game), `1a97f6c28b` and `510afa3525` (the older workshop game). Look at one with `git switch --detach <that code>`.
 
 To undo a bad release: `git revert <commit>` on `main` and push. Never force-push `main`: the old versions live in its history.
@@ -96,9 +97,23 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `?debug&manual` gives `window.__sky.step(dt, draw)` so tests can play faster than real time.
 
 ### Newer parts of the sky game
+- The loop: gather (`gather.ts`) → Blueprint page (`plan.ts`) → make by hand (`make.ts`: saw, press, melt) → fitted on the stand (`yard.ts`) → fly. Materials, recipes and what comes next are data in `craft.ts`. Hoop courses are in `runs.ts`.
+- `src/sky/model.ts`: every rocket is drawn by `Craft`, from the same design the flight sums use. Parts are tagged so they can be shown or slid into place one at a time.
+- `src/sky/hero.ts`: walking, riding, gliding. A launch takes `HOLD` seconds: stand it up, climb on, clip in, and from `IGN` onwards the motor is burning. `feel` is the g your body feels; it bends the knees.
+- `src/sky/chute.ts`: parachutes and the launch stand. After you let go, `hero.away` stays true until your rocket has come down beside you.
+- `src/sky/hud.ts`: the altimeter, climb dial and compass.
+- The save key is `apogee.sky.v2`.
 - `src/sky/lab.ts`: the learning. `begin/note/end` record a flight, `show('card')` is the flight card, `show('bench')` the workshop. Plain words first; X swaps to the real sums. Numbers come from `rocket.ts`, never made up.
 - `src/sky/air.ts` `setHour(h)`: one table of colours by hour. Every shader reads the shared `SKYU` values, so new shaders should spread `...SKYU` and multiply by `cLit`.
 - `src/sky/post.ts`: glow and sun rays. No grain, no sharpening, always the full picture size.
 - `src/sky/life.ts`: whales, dolphins, birds, balloons, ferry. Anything with a `top(x, z)` in `carriers` can be stood on.
 - `src/sky/build.ts`: houses, lamps, stalls, light pools. `src/sky/rivers.ts`: streams that trace their own way down. `src/sky/map.ts`: the menu and map. `src/sky/sound.ts`: the live music (`blend()` decides who plays when).
 - Keep a view under about 2.5 million triangles and 180 draw calls.
+
+## Robots that play the game
+`tools/play/` holds scripts that press real buttons and take pictures (into `shots/`). They need Playwright with Chromium (`npm i -g playwright && npx playwright install chromium`, or `NODE_PATH` pointing at one) and `npm run dev` running.
+- `SET=0 node tools/play/run.cjs ./story.cjs` opening and first finds; `SET=1` later finds, Number 21 and the ending; `SET=2` saving, menus and a hoop run. Run all three before a release.
+- `node tools/play/run.cjs ./walls.cjs` walks into every building to check nothing can be walked through.
+- `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
+- `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
+The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.

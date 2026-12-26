@@ -33,8 +33,8 @@ export function fbm(x: number, y: number, o: number): number { let a = .5, s = 0
 const ridge = (x: number, y: number, o: number): number => { let a = .55, s = 0, n = 0, w = 1; for (let i = 0; i < o; i++) { let v = 1 - Math.abs(noise(x, y) * 2 - 1); v *= v; s += a * v * w; n += a; w = Math.min(1, v * 1.4); x = x * 2.07 + 11; y = y * 2.07 + 5; a *= .5; } return s / n; };
 
 /** what covers the ground: r dry red, g ash or snow, b woodland, a sheltered (0 dark .. 1 open) */
-const cover = { red: 0, high: 0, wood: 0 };
-function raw(x: number, z: number): number {
+export const cover = { red: 0, high: 0, wood: 0 };
+export function raw(x: number, z: number): number {
   const sea = -34 + 10 * noise(x * .002, z * .002); let H = sea; cover.red = cover.high = cover.wood = 0;
   for (const q of ISLES) {
     const dx = x - q.x, dz = z - q.z, d0 = Math.sqrt(dx * dx + dz * dz); if (d0 > q.r * 1.5) continue;
@@ -56,31 +56,31 @@ function raw(x: number, z: number): number {
 }
 /** 6 m squares with a stream in them, so nothing grows there */
 export const WET = new Set<number>(), wetKey = (x: number, z: number): number => Math.floor((x + HALF) / 6) * 8192 + Math.floor((z + HALF) / 6);
-export const H = new Float32Array(N * N), COVER = new Uint8Array(N * N * 4), NORMAL = new Uint8Array(N * N * 4);
+/** metres; and beside each height, how craggy it is there (0 where things are built) */
+export const H = new Float32Array(N * N), ROCK = new Float32Array(N * N), COVER = new Uint8Array(N * N * 4), /** x, y, z of the slope, and how gullied by water */ NORMAL = new Uint8Array(N * N * 4);
 /** the highest and lowest ground in each block, for what can be skipped */
 export const BLOCK = 16, NB = N / BLOCK, LO = new Float32Array(NB * NB), HI = new Float32Array(NB * NB);
+/** the small shapes the grid is too wide to hold: a square of crags and a square of soft lumps that repeat. The same numbers move the ground on screen and under your feet. */
+export const DN = 512, DS = 230, DETAIL = new Float32Array(DN * DN * 2), CRAG = 3.1, LUMP = .34;
+function tile(x: number, y: number, n: number, o: number, sharp: boolean): number { let a = .5, s = 0, w = 0, k = 1; for (let i = 0; i < o; i++) { const X = Math.floor(x), Y = Math.floor(y), u0 = x - X, v0 = y - Y, u = u0 * u0 * (3 - 2 * u0), v = v0 * v0 * (3 - 2 * v0), p = (a2: number, b2: number): number => hash(((a2 % n) + n) % n + i * 977, ((b2 % n) + n) % n + 31 * i), q = p(X, Y), r = p(X + 1, Y), t = p(X, Y + 1), z = p(X + 1, Y + 1); let g = q + (r - q) * u + (t - q + (q - r - t + z) * u) * v; if (sharp) { g = 1 - Math.abs(g * 2 - 1); g = g * g * k; k = Math.min(1, g * 1.7 + .25); } s += a * g; w += a; x *= 2; y *= 2; n *= 2; a *= sharp ? .54 : .5; } return s / w; }
 
-export async function bake(tick?: (k: number) => Promise<void>): Promise<void> {
-  for (const p of PADS) p.y ??= raw(p.x, p.z);
-  for (let j = 0; j < N; j++) {
-    if (tick && j % 128 === 0) await tick(j / N * .9);
-    const z = j * CELL - HALF, near = ISLES.filter(q => Math.abs(q.z - z) < q.r * 1.5);
-    for (let i = 0; i < N; i++) {
-      const x = i * CELL - HALF, k = j * N + i; let any = false; for (const q of near) if (Math.abs(q.x - x) < q.r * 1.5) { any = true; break; }
-      let h: number; if (any) h = raw(x, z); else { h = -34 + 10 * noise(x * .002, z * .002); cover.red = cover.high = cover.wood = 0; }
-      if (any) for (const p of PADS) { const d = Math.hypot(x - p.x, z - p.z); if (d < p.r + p.soft) { const t = ss(p.r + p.soft, p.r, d); h = mix(h, p.y!, t); cover.wood *= 1 - ss(p.r + p.soft * .8, p.r, d); } }
-      H[k] = h; const c = k * 4; COVER[c] = cover.red * 255; COVER[c + 1] = cover.high * 255; COVER[c + 2] = cover.wood * 255;
-    }
-  }
-  for (let j = 0; j < N; j++) for (let i = 0; i < N; i++) {
-    const k = j * N + i, l = H[k - (i ? 1 : 0)]!, r = H[k + (i < N - 1 ? 1 : 0)]!, u = H[k - (j ? N : 0)]!, d = H[k + (j < N - 1 ? N : 0)]!, nx = (l - r) / (2 * CELL), nz = (u - d) / (2 * CELL), q = 1 / Math.sqrt(1 + nx * nx + nz * nz);
-    NORMAL[k * 4] = (nx * q * .5 + .5) * 255; NORMAL[k * 4 + 1] = (q * .5 + .5) * 255; NORMAL[k * 4 + 2] = (nz * q * .5 + .5) * 255; const far = 7, a = H[j * N + Math.max(0, i - far)]!, b = H[j * N + Math.min(N - 1, i + far)]!, c = H[Math.max(0, j - far) * N + i]!, e = H[Math.min(N - 1, j + far) * N + i]!;
-    COVER[k * 4 + 3] = 255 * Math.min(1, Math.max(.35, 1 - ((a + b + c + e) / 4 - H[k]!) * .02));
-  }
-  for (let b = 0; b < NB; b++) for (let a = 0; a < NB; a++) { let lo = 1e9, hi = -1e9; for (let j = 0; j <= BLOCK; j++) for (let i = 0; i <= BLOCK; i++) { const h = H[Math.min(N - 1, b * BLOCK + j) * N + Math.min(N - 1, a * BLOCK + i)]!; if (h < lo) lo = h; if (h > hi) hi = h; } LO[b * NB + a] = lo; HI[b * NB + a] = hi; }
+/** the shapes made by tools/world/bake_islands.mjs, unpacked */
+export async function bake(file: Response, tick?: (k: number) => Promise<void>): Promise<void> {
+  const Q = N * N, d = new Uint8Array(await new Response(file.body!.pipeThrough(new DecompressionStream('deflate-raw'))).arrayBuffer()); await tick?.(.4); if (d.length !== Q * 8) throw new Error('the islands did not arrive whole');
+  const P = new Uint16Array(Q); for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { const z = d[k]! | d[Q + k]! << 8, v = (z >> 1) ^ -(z & 1), g = i && j ? P[k - 1]! + P[k - N]! - P[k - N - 1]! : i ? P[k - 1]! : j ? P[k - N]! : 0; P[k] = g + v; H[k] = P[k]! / 50 - 60; }
+  for (let c = 0; c < 4; c++) { let v = 0; const o = Q * (2 + c); for (let k = 0; k < Q; k++) COVER[k * 4 + c] = v = (v + d[o + k]!) & 255; } { let v = 0, w = 0; for (let k = 0; k < Q; k++) { v = (v + d[Q * 6 + k]!) & 255; w = (w + d[Q * 7 + k]!) & 255; ROCK[k] = v / 255; NORMAL[k * 4 + 3] = w; } } await tick?.(.7);
+  for (let j = 0, k = 0; j < N; j++) for (let i = 0; i < N; i++, k++) { if (H[k]! < -30) { NORMAL[k * 4] = NORMAL[k * 4 + 2] = 128; NORMAL[k * 4 + 1] = 255; continue; } const nx = (H[i ? k - 1 : k]! - H[i < N - 1 ? k + 1 : k]!) / (2 * CELL), nz = (H[j ? k - N : k]! - H[j < N - 1 ? k + N : k]!) / (2 * CELL), q = 1 / Math.sqrt(1 + nx * nx + nz * nz); NORMAL[k * 4] = (nx * q * .5 + .5) * 255; NORMAL[k * 4 + 1] = (q * .5 + .5) * 255; NORMAL[k * 4 + 2] = (nz * q * .5 + .5) * 255; } await tick?.(.85);
+  for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const x = i / DN, y = j / DN, k = (j * DN + i) * 2; DETAIL[k] = (tile(x * 16, y * 16, 16, 5, true) - .42) * 1.5; DETAIL[k + 1] = (tile(x * 40, y * 40, 40, 3, false) - .5) * 2; }
+  for (let b = 0; b < NB; b++) for (let a = 0; a < NB; a++) { let lo = 1e9, hi = -1e9; for (let j = 0; j <= BLOCK; j++) for (let i = 0; i <= BLOCK; i++) { const k = Math.min(N - 1, b * BLOCK + j) * N + Math.min(N - 1, a * BLOCK + i), h = H[k]!, r = ROCK[k]! * CRAG; if (h - r < lo) lo = h - r; if (h + r > hi) hi = h + r; } LO[b * NB + a] = lo; HI[b * NB + a] = hi; }
 }
 /** the ground, exactly as it is drawn */
-export function ground(x: number, z: number): number { const u = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), v = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * N + i; return (H[k]! * (1 - a) + H[k + 1]! * a) * (1 - b) + (H[k + N]! * (1 - a) + H[k + N + 1]! * a) * b; }
+export function ground(x: number, z: number): number {
+  const u = Math.min(N - 1.001, Math.max(0, (x + HALF) / CELL)), v = Math.min(N - 1.001, Math.max(0, (z + HALF) / CELL)), i = Math.floor(u), j = Math.floor(v), a = u - i, b = v - j, k = j * N + i, h = (H[k]! * (1 - a) + H[k + 1]! * a) * (1 - b) + (H[k + N]! * (1 - a) + H[k + N + 1]! * a) * b, r = (ROCK[k]! * (1 - a) + ROCK[k + 1]! * a) * (1 - b) + (ROCK[k + N]! * (1 - a) + ROCK[k + N + 1]! * a) * b; if (r < .002) return h;
+  const U = x / DS * DN, V = z / DS * DN, I = Math.floor(U), J = Math.floor(V), A = U - I, B = V - J, M = DN - 1, p = ((J & M) * DN + (I & M)) * 2, q = ((J & M) * DN + ((I + 1) & M)) * 2, s = (((J + 1) & M) * DN + (I & M)) * 2, t = (((J + 1) & M) * DN + ((I + 1) & M)) * 2, f = (c: number): number => (DETAIL[p + c]! * (1 - A) + DETAIL[q + c]! * A) * (1 - B) + (DETAIL[s + c]! * (1 - A) + DETAIL[t + c]! * A) * B; return h + f(0) * r * CRAG + f(1) * Math.min(1, r * 16) * LUMP;
+}
+/** the same sum for the graphics card */
+export const HEIGHT = /* glsl */ `uniform highp sampler2D tH, tD; vec2 hRaw(vec2 p){ vec2 u = clamp((p + ${HALF.toFixed(1)}) / ${CELL.toFixed(4)}, vec2(0.0), vec2(${N - 2}.0)); ivec2 i = ivec2(floor(u)); vec2 f = u - vec2(i); return mix(mix(texelFetch(tH, i, 0).rg, texelFetch(tH, i + ivec2(1,0), 0).rg, f.x), mix(texelFetch(tH, i + ivec2(0,1), 0).rg, texelFetch(tH, i + ivec2(1,1), 0).rg, f.x), f.y); }
+  float hAt(vec2 p, float k){ vec2 h = hRaw(p); if (h.y * k < .002) return h.x; vec2 u = p * ${(DN / DS).toFixed(6)}; ivec2 i = ivec2(floor(u)), m = ivec2(${DN - 1}); vec2 f = u - vec2(i); vec2 d = mix(mix(texelFetch(tD, i & m, 0).rg, texelFetch(tD, (i + ivec2(1,0)) & m, 0).rg, f.x), mix(texelFetch(tD, (i + ivec2(0,1)) & m, 0).rg, texelFetch(tD, (i + ivec2(1,1)) & m, 0).rg, f.x), f.y); return h.x + k * (d.x * h.y * ${CRAG.toFixed(2)} + d.y * min(1.0, h.y * 16.0) * ${LUMP.toFixed(2)}); }`;
 export function slope(x: number, z: number): { x: number; z: number; up: number } { const nx = (ground(x - 3, z) - ground(x + 3, z)) / 6, nz = (ground(x, z - 3) - ground(x, z + 3)) / 6, q = 1 / Math.hypot(1, nx, nz); return { x: nx * q, z: nz * q, up: q }; }
 export function coverAt(x: number, z: number): { red: number; high: number; wood: number } { const i = Math.min(N - 1, Math.max(0, Math.round((x + HALF) / CELL))), j = Math.min(N - 1, Math.max(0, Math.round((z + HALF) / CELL))), k = (j * N + i) * 4; return { red: COVER[k]! / 255, high: COVER[k + 1]! / 255, wood: COVER[k + 2]! / 255 }; }
 /** which named place is this */
