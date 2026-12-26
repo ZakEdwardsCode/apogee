@@ -101,3 +101,11 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `src/sky/life.ts`: whales, dolphins, birds, balloons, ferry. Anything with a `top(x, z)` in `carriers` can be stood on.
 - `src/sky/build.ts`: houses, lamps, stalls, light pools. `src/sky/rivers.ts`: streams that trace their own way down. `src/sky/map.ts`: the menu and map. `src/sky/sound.ts`: the live music (`blend()` decides who plays when).
 - Keep a view under about 2.5 million triangles and 180 draw calls.
+
+## Robots that play the game
+`tools/play/` holds scripts that press real buttons and take pictures (into `shots/`). They need Playwright with Chromium (`npm i -g playwright && npx playwright install chromium`, or `NODE_PATH` pointing at one) and `npm run dev` running.
+- `SET=0 node tools/play/run.cjs ./story.cjs` opening and first finds; `SET=1` later finds, Number 21 and the ending; `SET=2` saving, menus and a hoop run. Run all three before a release.
+- `node tools/play/run.cjs ./walls.cjs` walks into every building to check nothing can be walked through.
+- `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
+- `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
+The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.
