@@ -6,8 +6,8 @@ import { MEADOW } from './plants';
 const G = 32, MIN = 20, MAX = 1400;
 export interface Land { group: THREE.Group; update(cam: THREE.PerspectiveCamera): number; tex: { h: THREE.DataTexture; d: THREE.DataTexture } }
 /** what the ground can be made of, in the order the picture holds them, and how many metres one picture covers */
-const GRASS = 0, FOREST = 1, SAND = 2, CLIFF = 3, CRAGS = 4, RED = 5, STRATA = 6, SNOW = 7, DARK = 8, CINDER = 9, GRAVEL = 10, GREY = 11, ACROSS = [8, 4.5, 6, 13, 34, 6, 17, 9, 11, 3.4, 5, 12];
-async function stack(url: string, srgb: boolean, aniso: number): Promise<THREE.DataArrayTexture> {
+const GRASS = 0, FOREST = 1, SAND = 2, CLIFF = 3, CRAGS = 4, RED = 5, STRATA = 6, SNOW = 7, DARK = 8, CINDER = 9, GRAVEL = 10, GREY = 11, ACROSS = [8, 4.5, 6, 13, 34, 6, 17, 9, 11, 3.4, 5, 15];
+export async function stack(url: string, srgb: boolean, aniso: number): Promise<THREE.DataArrayTexture> {
   const im = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), W = im.width, n = im.height / W, c = document.createElement('canvas'); c.width = W; c.height = W; const g = c.getContext('2d', { willReadFrequently: true })!, d = new Uint8Array(W * W * 4 * n);
   for (let i = 0; i < n; i++) { g.drawImage(im, 0, -i * W); d.set(g.getImageData(0, 0, W, W).data, i * W * W * 4); } im.close();
   const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, W, W, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: unknown }).data = null; t.onUpdate = null; }; return t; }
@@ -31,13 +31,15 @@ export async function makeLand(aniso: number): Promise<Land> {
       ${MEADOW}
       // every material is a photograph with its own bumps. They meet where one stands higher than the other, as stones do in grass.
       const float ACROSS[12] = float[12](${ACROSS.map(v => v.toFixed(1)).join(',')}); vec3 sC, sB; float sW, sH, near, far; vec3 dX, dY;
+      float hs(vec2 i){ return fract(sin(dot(i, vec2(41.3, 289.1))) * 4375.85); } float slow(vec2 p){ vec2 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f); return mix(mix(hs(i), hs(i + vec2(1.0,0.0)), f.x), mix(hs(i + vec2(0.0,1.0)), hs(i + 1.0), f.x), f.y); }
       vec3 bump(vec3 t, vec3 a, vec3 b){ vec2 n = t.xy * 2.0 - 1.0; return a * n.x + b * n.y; }
       void lay(int k, float w, vec2 p, vec2 px, vec2 py, vec3 a, vec3 b, float deep){ if (w < .012) return; float s = 1.0 / ACROSS[k], f = s * .137; vec2 r = mat2(.8, .6, -.6, .8) * p; vec3 c = vec3(0.0), n = vec3(0.0); float h = 0.0;
-        if (near > .01) { vec3 t = textureGrad(tNor, vec3(p * s, k), px * s, py * s).rgb; c += textureGrad(tCol, vec3(p * s, k), px * s, py * s).rgb * near; n += bump(t, a, b) * near; h += t.b * near; }
+        // two shifted copies, swapped in slow patches, so no picture is ever seen twice side by side
+        if (near > .01) { float v = slow(p * s * .42) * 7.0, fl = floor(v), m = smoothstep(.30, .70, v - fl); vec2 u = p * s, X = px * s, Y = py * s, o1 = fract(vec2(fl * .754, fl * .569)), o2 = fract(vec2((fl + 1.0) * .754, (fl + 1.0) * .569)); vec3 t = vec3(0.0), q = vec3(0.0); if (m < .99) { t += textureGrad(tNor, vec3(u + o1, k), X, Y).rgb * (1.0 - m); q += textureGrad(tCol, vec3(u + o1, k), X, Y).rgb * (1.0 - m); } if (m > .01) { t += textureGrad(tNor, vec3(u + o2, k), X, Y).rgb * m; q += textureGrad(tCol, vec3(u + o2, k), X, Y).rgb * m; } c += q * near; n += bump(t, a, b) * near; h += t.b * near; }
         if (near < .99) { mat2 R = mat2(.8, .6, -.6, .8); vec3 t = textureGrad(tNor, vec3(r * f, k), R * px * f, R * py * f).rgb; c += textureGrad(tCol, vec3(r * f, k), R * px * f, R * py * f).rgb * (1.0 - near); vec2 m = (t.xy * 2.0 - 1.0); m = m * mat2(.8, -.6, .6, .8); n += (a * m.x + b * m.y) * (1.0 - near); h += t.b * (1.0 - near); }
         float W = w * exp2(h * mix(2.0, 7.0, near) * (1.0 - abs(w * 2.0 - 1.0))); sC += c * W; sB += n * W * deep; sH += h * W; sW += W; }
       void flat_(int k, float w, float deep){ lay(k, w, vW.xz, dX.xz, dY.xz, vec3(1.0,0.0,0.0), vec3(0.0,0.0,-1.0), deep); }
-      vec3 axis; void wall(int k, float w, float deep){ if (w < .012) return; vec3 q = abs(axis); float x = smoothstep(.40, .60, q.x / (q.x + q.z + 1e-4)); lay(k, w * (1.0 - x), vec2(vW.x, -vW.y), vec2(dX.x, -dX.y), vec2(dY.x, -dY.y), vec3(1.0,0.0,0.0), vec3(0.0,1.0,0.0), deep); lay(k, w * x, vec2(vW.z, -vW.y), vec2(dX.z, -dX.y), vec2(dY.z, -dY.y), vec3(0.0,0.0,1.0), vec3(0.0,1.0,0.0), deep); }`)
+      vec3 axis; float lid; void wall(int k, float w, float deep){ if (w < .012) return; flat_(k, w * lid, deep); w *= 1.0 - lid; vec3 q = abs(axis); float x = smoothstep(.46, .54, q.x / (q.x + q.z + 1e-4)); lay(k, w * (1.0 - x), vec2(vW.x, -vW.y), vec2(dX.x, -dX.y), vec2(dY.x, -dY.y), vec3(1.0,0.0,0.0), vec3(0.0,1.0,0.0), deep); lay(k, w * x, vec2(vW.z, -vW.y), vec2(dX.z, -dX.y), vec2(dY.z, -dY.y), vec3(0.0,0.0,1.0), vec3(0.0,1.0,0.0), deep); }`)
       .replace('#include <normal_fragment_begin>', 'vec3 normal = normalize((viewMatrix * vec4(gN, 0.0)).xyz); vec3 nonPerturbedNormal = normal;')
       .replace('#include <map_fragment>', `
         vec2 uv = (vW.xz + ${(HALF + CELL / 2).toFixed(2)}) / ${SIZE.toFixed(1)}; vec4 nw = texture2D(tN, uv), cv = texture2D(tC, uv); vec3 n0 = normalize(nw.xyz * 2.0 - 1.0); float h = vW.y, dist = distance(uEye, vW); dX = dFdx(vW); dY = dFdy(vW); near = exp(-dist / 95.0); near = smoothstep(.06, .62, near);
@@ -45,8 +47,8 @@ export async function makeLand(aniso: number): Promise<Land> {
         float big = .35 + 1.3 * texture(tNor, vec3(vW.xz / 710.0, ${GRASS}.0)).b, mid = .5 + texture(tNor, vec3(vW.zx / 97.0, ${GRAVEL}.0)).b; bool vol = distance(vW.xz, vec2(-260.0, -2700.0)) < 1500.0, jun = distance(vW.xz, vec2(-1750.0, 1250.0)) < 1100.0, peak = distance(vW.xz, vec2(-2950.0, -1250.0)) < 1700.0;
         float up = mix(gN.y, most.y, .8) + (mid - 1.0) * .12, steep = smoothstep(.80, .66, up), sheer = smoothstep(.70, .50, up), wash = nw.a, sand = smoothstep(5.6, 2.8, h + (big - 1.0) * 2.4 + (mid - 1.0) * 1.6), red = cv.r, hi = cv.g * (1.0 - red);
         if (!vol) hi *= smoothstep(.30, .56, gN.y + (mid - 1.0) * .3); else hi = max(hi, .0);
-        float green = (1.0 - red) * (1.0 - hi), wood = cv.b * green, low = 1.0 - sand; axis = normalize(gN + face); sC = sB = vec3(0.0); sW = sH = 0.0;
-        float rk = steep * mix(1.0, .25, sand * step(h, 2.4)), soft = 1.0 - rk, gr = wash * soft * low * .85;
+        float green = (1.0 - red) * (1.0 - hi), wood = cv.b * green, low = 1.0 - sand; axis = normalize(mix(n0, face, smoothstep(.80, .50, abs(face.y)))); lid = smoothstep(.70, .82, abs(face.y)); sC = sB = vec3(0.0); sW = sH = 0.0;
+        float rk = steep * mix(1.0, .25, sand * step(h, 2.4)), soft = 1.0 - rk, gr = smoothstep(.45, 1.15, wash + (mid - 1.0) * .5 + (big - 1.0) * .25) * soft * low * .7;
         flat_(${GRASS}, soft * low * green * (1.0 - wood) * (1.0 - gr), .8); flat_(${FOREST}, soft * low * wood * (1.0 - gr), 1.0); flat_(${SAND}, soft * sand, .55); flat_(${RED}, soft * low * red * (1.0 - gr * .6), .9);
         flat_(vol ? ${CINDER} : ${SNOW}, soft * low * hi, vol ? 1.1 : .7); flat_(vol ? ${CINDER} : ${GRAVEL}, gr * mix(1.0, .5, red) * (1.0 - hi), 1.0);
         float tuft = rk * (1.0 - sheer) * green * low; flat_(${CRAGS}, tuft * .9, 1.2); float bare = rk - tuft * .9; if (red > .5) wall(${STRATA}, bare, 1.35); else if (vol) wall(${DARK}, bare, 1.3); else if (peak) wall(${GREY}, bare, 1.3); else wall(${CLIFF}, bare, 1.35);
