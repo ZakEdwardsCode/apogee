@@ -12,6 +12,8 @@ export class Post {
     this.rays = mk('uniform sampler2D t; uniform vec2 s; void main(){ vec2 d = (s - v) / 26.0, p = v; vec3 c = vec3(0.0); float w = 1.0; for (int i = 0; i < 26; i++) { p += d; c += texture2D(t, p).rgb * w; w *= .955; } gl_FragColor = vec4(c / 15.0, 1.0); }', { t: { value: null }, s: { value: new THREE.Vector2() } });
     this.mix = mk('uniform sampler2D t, b, r; uniform float kb, kr; void main(){ vec3 c = texture2D(t, v).rgb; c += texture2D(b, v).rgb * kb + texture2D(r, v).rgb * kr; gl_FragColor = vec4(c, 1.0);\n#include <tonemapping_fragment>\n#include <colorspace_fragment>\n}', { t: { value: null }, b: { value: null }, r: { value: null }, kb: { value: .3 }, kr: { value: 0 } }); this.mix.toneMapped = true;
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mix); this.quad.frustumCulled = false; this.scene.add(this.quad); }
+  /** smoother edges cost the most; the picture size never changes */
+  smooth(n: number): void { if (this.rt.samples !== n) { this.rt.samples = n; this.rt.dispose(); } }
   size(): void { const s = this.R.getDrawingBufferSize(new THREE.Vector2()); this.rt.setSize(s.x, s.y); let w = s.x, h = s.y; for (const c of this.chain) { w = Math.max(2, Math.ceil(w / 2)); h = Math.max(2, Math.ceil(h / 2)); c.setSize(w, h); } this.ray.setSize(this.chain[1]!.width, this.chain[1]!.height); }
   private go(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true): void { this.quad.material = m; this.R.setRenderTarget(to); this.R.autoClear = clear; this.R.render(this.scene, this.cam); this.R.autoClear = true; }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera): void {

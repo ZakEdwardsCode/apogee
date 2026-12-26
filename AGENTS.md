@@ -81,3 +81,11 @@ You ride the rocket, let go at the top and glide. Not live yet; try it with `npm
 - `land.ts` island shapes, `terrain.ts` ground and sea, `air.ts` sky, haze and clouds, `plants.ts` trees and grass, `places.ts` buildings and the eight lost rockets, `world.ts` people and beacons.
 - `rocket.ts` uses the real flight physics in `src/sim`. `hero.ts` is how everything feels: running, riding, gliding, camera. `main.ts` is the story and the rules, `hud.ts` the words on screen.
 - `?debug&manual` gives `window.__sky.step(dt, draw)` so tests can play faster than real time.
+
+### Newer parts of the sky game
+- `src/sky/lab.ts`: the learning. `begin/note/end` record a flight, `show('card')` is the flight card, `show('bench')` the workshop. Plain words first; X swaps to the real sums. Numbers come from `rocket.ts`, never made up.
+- `src/sky/air.ts` `setHour(h)`: one table of colours by hour. Every shader reads the shared `SKYU` values, so new shaders should spread `...SKYU` and multiply by `cLit`.
+- `src/sky/post.ts`: glow and sun rays. No grain, no sharpening, always the full picture size.
+- `src/sky/life.ts`: whales, dolphins, birds, balloons, ferry. Anything with a `top(x, z)` in `carriers` can be stood on.
+- `src/sky/build.ts`: houses, lamps, stalls, light pools. `src/sky/rivers.ts`: streams that trace their own way down. `src/sky/map.ts`: the menu and map. `src/sky/sound.ts`: the live music (`blend()` decides who plays when).
+- Keep a view under about 2.5 million triangles and 180 draw calls.

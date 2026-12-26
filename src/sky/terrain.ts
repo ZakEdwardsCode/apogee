@@ -28,7 +28,7 @@ export async function makeLand(pics: (n: string) => Promise<THREE.Texture>, anis
         float big = texture2D(tGrass, vW.xz / 610.0).g * 2.2, mid = texture2D(tSand, vW.zx / 93.0).g * 1.3; big = clamp(big, .45, 1.7); mid = clamp(mid, .6, 1.4);
         vec3 gD = mix(vec3(1.0), tone(tGrass, vW.xz / 3.1, vec3(.115,.135,.045)), .42 * nr + .10); gD = clamp(gD, .35, 1.9);
         vec3 g = mix(vec3(.125,.245,.035), vec3(.255,.335,.060), smoothstep(.55, 1.35, big)) * mix(.88, 1.12, mid - .5) * gD;
-        { float mw = meadow(vW.xz) * smoothstep(.93, .97, gN.y) * (1.0 - cv.b * .8); vec3 pc = petal(vW.xz, .5); float sp2 = texture2D(tGrass, vW.xz / 1.7).g * 8.0; g = mix(g, pc * pc * .55 + g * .3, mw * mix(.42, .16 * smoothstep(.6, 1.4, sp2), nr)); }
+        { float mw = meadow(vW.xz) * smoothstep(.93, .97, gN.y) * (1.0 - cv.b * .8); vec3 pc = petal(vW.xz, .5); float sp2 = texture2D(tGrass, vW.xz / 1.7).g * 8.0; g = mix(g, pc * pc * .62 + g * .35, mw * mix(.62, .16 * smoothstep(.6, 1.4, sp2), nr)); }
         vec3 wd = mix(vec3(.040,.110,.022), vec3(.085,.175,.032), smoothstep(.6, 1.3, texture2D(tGrass, vW.xz / 47.0).g * 6.0)); g = mix(g, mix(g * .62, wd, smoothstep(120.0, 700.0, dist)), cv.b);
         vec3 sd = vec3(.66,.52,.31) * mix(vec3(1.0), clamp(tone(tSand, vW.xz / 4.2, vec3(.49,.40,.28)), .5, 1.6), .5 * nr + .12);
         vec3 rk = vec3(.205,.185,.155) * clamp(mix(tone(tCliff, vW.xy / vec2(19.0, 15.0), vec3(.22,.17,.13)), tone(tCliff, vW.zy / vec2(19.0, 15.0), vec3(.20,.18,.15)), smoothstep(.35, .65, abs(gN.x) / (abs(gN.x) + abs(gN.z) + .001))), .35, 2.0);
@@ -38,7 +38,7 @@ export async function makeLand(pics: (n: string) => Promise<THREE.Texture>, anis
         float steep = smoothstep(.76, .60, gN.y + (mid - 1.0) * .10); g = mix(g, rd * mix(.88, 1.0, gN.y), cv.r); rk = mix(rk, rd * .80, cv.r);
         vec3 ash = vec3(.105,.092,.088) * mix(.8, 1.35, mid - .3), snow = vec3(.86,.90,.96); bool vol = distance(vW.xz, vec2(-260.0, -2700.0)) < 1500.0; vec3 hi = vol ? ash : snow; g = mix(g, hi, cv.g); steep *= vol ? 1.0 - .7 * cv.g : 1.0 - cv.g * smoothstep(.22, .52, gN.y);
         g = mix(g, rk, steep); g = mix(sd, g, smoothstep(2.6, 5.4, h + (big - 1.0) * 1.8)); g = mix(g, sd * vec3(.55,.62,.55), smoothstep(.7, -.4, h)); g *= mix(vec3(1.0), vec3(.35,.72,.70), smoothstep(0.0, -7.0, h));
-        if (vol) { float L = smoothstep(150.0, 95.0, distance(vW.xz, vec2(-260.0, -2700.0))); float v = texture2D(tCliff, vW.xz / 70.0 + uT * .003).g * 4.6 + texture2D(tCliff, vW.zx / 31.0 - uT * .005).g * 2.0; totalEmissiveRadiance += L * mix(vec3(.05,.01,.0), vec3(4.2,1.15,.16), smoothstep(1.35, .55, v)); g *= 1.0 - .85 * L; }
+        if (vol) { float L = smoothstep(150.0, 95.0, distance(vW.xz, vec2(-260.0, -2700.0))) * smoothstep(312.0, 296.0, h + (mid - 1.0) * 14.0); float v = texture2D(tCliff, vW.xz / 70.0 + uT * .003).g * 4.6 + texture2D(tCliff, vW.zx / 31.0 - uT * .005).g * 2.0; totalEmissiveRadiance += L * mix(vec3(.10,.012,.0), mix(vec3(.85,.10,.004), vec3(2.3,.62,.05), smoothstep(.95, .45, v)), smoothstep(1.55, .95, v)); g *= 1.0 - .85 * L; }
         diffuseColor.rgb = g * mix(.66, 1.0, cv.a);`)
       .replace('vec3 totalEmissiveRadiance = emissive;', '').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity ); vec3 totalEmissiveRadiance = emissive;')
       .replace('uniform float uT;', 'uniform float uT;'); }, 'land');
