@@ -76,8 +76,9 @@ Install: open the address shown in Dev Home on a phone on the same Wi-Fi, Add, c
 ## Testing without a console
 Playwright works with software drawing (slow, but right). `?debug&manual` gives `window.__apogee` to jump about: see `src/game/debug.ts`. `?probe` turns the timings on.
 
-## The new game: `sky.html` and `src/sky/`
-You ride the rocket, let go at the top and glide. Not live yet; try it with `npm run dev` and open `/sky.html`.
+## The game: `index.html` and `src/sky/`
+You ride the rocket, let go at the top and glide. This is what the website and the Xbox open. The older workshop game is still there at `/classic.html` (`src/main.tsx`); `tools/save.cjs`, `career.cjs` and `e2e.cjs` test that one, so give them its address.
+- On a console it posts its real frame rate to `/api/report` (`tell60` in `main.ts`). Read it with `vercel logs --query PICTURE` within the hour.
 - `land.ts` island shapes, `terrain.ts` ground and sea, `air.ts` sky, haze and clouds, `plants.ts` trees and grass, `places.ts` buildings and the eight lost rockets, `world.ts` people and beacons.
 - `rocket.ts` uses the real flight physics in `src/sim`. `hero.ts` is how everything feels: running, riding, gliding, camera. `main.ts` is the story and the rules, `hud.ts` the words on screen.
 - `?debug&manual` gives `window.__sky.step(dt, draw)` so tests can play faster than real time.
