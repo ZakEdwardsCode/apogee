@@ -19,3 +19,5 @@ body{cursor:none}.sky,.sky *{box-sizing:border-box;margin:0}.sky{position:fixed;
 .bag{position:absolute;right:5%;top:30%;display:grid;gap:3px;text-align:right;font-size:18px;padding:10px 18px;border-radius:16px;background:#14294a80;opacity:0;transform:translateX(12px);transition:opacity .25s,transform .3s}.bag.on{opacity:1;transform:none}.bag b{font-size:26px;font-weight:750}.bag i{display:inline-block;width:12px;height:12px;border-radius:3px;margin-right:9px;background:var(--c)}.bag span{opacity:.95}
 .sky.quiet .goal,.sky.quiet .bag{opacity:0!important}
 @media (max-width:900px){.goal{font-size:13px;top:6px;padding:3px 12px;max-width:52vw}.bag{font-size:14px;top:24%}.bag b{font-size:18px}}
+.sky.work .hint,.sky.work .talk,.sky.work .place,.sky.work .mark,.sky.work .goal,.sky.work .bag,.sky.work .tb:not(.tb-a){opacity:0!important}
+@media (max-width:950px) and (max-height:500px){.talk{width:min(52vw,calc(100vw - 390px));bottom:6%;font-size:15px}.talk b{font-size:14px}.nums{top:16px;left:74px}}
