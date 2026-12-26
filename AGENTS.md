@@ -16,6 +16,8 @@ Pushing to GitHub is all it takes. Vercel builds every push:
 So: make a branch, change things, run `npm test` and `npm run build`, play it, show the owner pictures, get a yes, then merge into `main` and push. No Vercel sign-in or password is needed.
 If GitHub is not connected, `npm run ship` publishes from a computer instead (the first time, run `npx vercel login`).
 
+The test link of a branch asks for the owner's Vercel sign-in. The finished build shows up beside the commit on GitHub.
+
 ## Versions
 - `main`: what is live.
 - `sky`: the big upgrade (gathering, building by hand, realistic launch, parachutes, Number 21, hoop runs). Finished and tested, waiting for the owner's yes. To put it live: `git switch main && git merge sky && git push`.
