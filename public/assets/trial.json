@@ -1,2 +1,0 @@
-{"id":"1","spots":[["yard",24,9,0.6,11],["cliff",296,-2053,2.53,14.9],["wood",150,-120,2,10],["jungle",-1650,1180,1,12],["mesa",2850,100,0.5,15],["snow",-2900,-900,2,12],["harbour",1870,-2700,0,18.4]],
-"tries":[{"name":"now","with":"","spots":7},{"name":"edges","with":"edges","spots":7},{"name":"map","with":"edges,hd","spots":7},{"name":"trees","with":"edges,trees","spots":7},{"name":"both","with":"edges,hd,trees","spots":7},{"name":"clock","with":"clock","spots":1}]}

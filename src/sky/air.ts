@@ -1,5 +1,6 @@
 /** Light, haze, sky and clouds. The haze is the sky's own colour, so far islands melt into it. */
 import * as THREE from 'three';
+import { BACK } from './trial';
 export const SUN = new THREE.Vector3(.58, .52, .42).normalize();
 export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, /** who the camera is looking at: leaves never come between */ me: { value: new THREE.Vector3(0, -999, 0) }, hush: { value: 0 }, /** 0 day .. 1 night */ night: { value: 0 }, /** 0 clear .. 1 storm */ storm: { value: 0 } };
 /** the colours of this moment, worked out once a frame by setHour() */
@@ -26,7 +27,7 @@ vec3 skyCol(vec3 d){ float h = max(d.y + max(uEye.y, 0.0) / 105000.0, 0.0), s = 
 export const SKYU = { cTop: L.top, cLow: L.low, cRim: L.rim, cGlow: L.glow, uFlash: L.flash, cLit: L.lit };
 /** every material in this world hazes the same way */
 export function installHaze(): void {
-  THREE.ShaderChunk.fog_pars_vertex = 'varying vec3 vHazeP;'; THREE.ShaderChunk.fog_vertex = '{ vec4 hz = inverse(viewMatrix) * mvPosition; vHazeP = hz.xyz; }';
+  THREE.ShaderChunk.fog_pars_vertex = 'varying vec3 vHazeP;'; THREE.ShaderChunk.fog_vertex = `{ vec4 hz = ${BACK}; vHazeP = hz.xyz; }`;
   THREE.ShaderChunk.fog_pars_fragment = `varying vec3 vHazeP; uniform vec3 uSun; uniform vec3 uEye; ${skyFn}
     vec4 hazeOf(vec3 p){ vec3 d = p - uEye; float L = length(d); d /= max(L, .001); float lo = min(uEye.y, p.y), hi = max(uEye.y, p.y), top_ = max(hi - max(lo, 0.0), 1.0), thin = (exp(-max(lo, 0.0) / 900.0) - exp(-(max(lo, 0.0) + top_) / 900.0)) * 900.0 / top_; return vec4(skyCol(normalize(vec3(d.x, max(d.y, .015) , d.z))), 1.0 - exp(-pow(L * thin / 7600.0, 1.3))); }`;
   THREE.ShaderChunk.fog_fragment = '{ vec4 hz = hazeOf(vHazeP); gl_FragColor.rgb = mix(gl_FragColor.rgb, hz.rgb, hz.a); }';
