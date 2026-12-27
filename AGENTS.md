@@ -94,6 +94,18 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `rocket.ts` uses the real flight physics in `src/sim`. `hero.ts` is how everything feels: running, riding, gliding, camera. `main.ts` is the story and the rules, `hud.ts` the words on screen.
 - `?debug&manual` gives `window.__sky.step(dt, draw)` so tests can play faster than real time.
 
+### How the picture is made, and why it is made that way
+What a real Series S reported on 27 December 2026: the graphics chip is all there (about 3.3 trillion sums a second), but the game's own code took 11.6 ms of a 16.7 ms picture, several times slower than on a PC. Leaving out any one thing (ground, plants, grass, sky) saved only 1 to 3 ms. So on the console it is the number of things asked of the chip, and the code around them, that costs, far more than how good each one looks. Cut messages and repeated sums before you cut quality.
+- `shared.ts`: the sun, the eye and the hour's colours go to the chip once a picture, in one block. Shaders still write `uniform vec3 uSun;` as usual: the line is swapped as the shader is handed over. A new shared value goes in `ROWS`.
+- `shade.ts` and `still.ts`: shadows of things that never move are drawn a slice at a time and only when you have walked on or the sun has turned. Near is sharp to 75 m, far covers 700 m, hills cover the map. Only what moves goes in the three.js shadow picture. Anything new that never moves belongs in `Shade`, with `castShadow` off.
+- `grass.ts`: each tuft is worked out once into a small picture, and the blades read it.
+- `post.ts`: soft shade where things meet, at half size, in a pattern that is averaged away exactly. No speckle.
+- In `main.ts`, `fixed` lists what never moves: it is never walked through again. `scene.matrixWorldAutoUpdate` is off, so something new that moves must be a child of the scene and visible to be placed.
+- Never share one material between a plain mesh, an instanced one and a skinned one: three.js works the shader out afresh every time it changes hands.
+- The rider is one draw for eight of his stuffs (`engineer-one` in `body.ts`) and one plain copy for his shadow.
+- The console report now has `gpu` (the chip's own time, middle and near-worst, ms), `stops` (each wait over 60 ms: second, how long, how much of it was our code) and `ease` (0 everything on, 1 soft shade off, 2 half the edge smoothing).
+- The speed test behind the loading screen runs only with `?bench`: it added 8 seconds to a start.
+
 ### Newer parts of the sky game
 - The loop: gather (`gather.ts`) → Blueprint page (`plan.ts`) → make by hand (`make.ts`: saw, press, melt) → fitted on the stand (`yard.ts`) → fly. Materials, recipes and what comes next are data in `craft.ts`. Hoop courses are in `runs.ts`.
 - Solid things: `solid.ts`. Anything built with `put()` is solid. Things that come and go are added to `world.more` with a test for whether they are there, and round upright things (people, heaps) to `hero.posts` by `upright()` in `main.ts`. `bar()` in `hero.ts` checks the whole way from the last place to the new one, so speed never gets you through. Add something new? Make it solid.
@@ -111,7 +123,7 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - The save key is `apogee.sky.v2`.
 - `src/sky/lab.ts`: the learning. `begin/note/end` record a flight, `show('card')` is the flight card, `show('bench')` the workshop. Plain words first; X swaps to the real sums. Numbers come from `rocket.ts`, never made up.
 - `src/sky/air.ts` `setHour(h)`: one table of colours by hour. Every shader reads the shared `SKYU` values, so new shaders should spread `...SKYU` and multiply by `cLit`.
-- `src/sky/post.ts`: glow and sun rays. No grain, no sharpening, always the full picture size.
+- `src/sky/post.ts`: glow, sun rays and soft shade. No grain, no sharpening, always the full picture size.
 - `src/sky/life.ts`: whales, dolphins, birds, balloons, ferry. Anything with a `top(x, z)` in `carriers` can be stood on.
 - `src/sky/build.ts`: houses, lamps, stalls, light pools. `src/sky/rivers.ts`: streams that trace their own way down. `src/sky/map.ts`: the menu and map. `src/sky/sound.ts`: the live music (`blend()` decides who plays when).
 - Keep a view under about 2.5 million triangles and 180 draw calls.
