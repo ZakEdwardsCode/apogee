@@ -1,7 +1,7 @@
 /** Runs once per version on the console, behind the loading screen: how fast its graphics chip really is for us, and what each part of the picture costs. Nothing about the player, and nothing on screen changes. */
 import * as THREE from 'three';
 import type { Post } from './post';
-export const BENCH = '1';
+export const BENCH = '2';
 const KEY = 'apogee.bench';
 export const benchDue = (on: boolean): boolean => { try { return on && localStorage.getItem(KEY) !== BENCH; } catch { return false; } };
 export interface Look { name: string; at: () => void }
@@ -14,11 +14,12 @@ export async function bench(R: THREE.WebGLRenderer, scene: THREE.Scene, cam: THR
   // how often the screen itself comes round when almost nothing is drawn
   const beat = async (draw: () => void): Promise<number> => { const t: number[] = []; let was = performance.now(); for (let i = 0; i < 24; i++) { await new Promise<void>(r => requestAnimationFrame(() => r())); draw(); const n = performance.now(); if (i > 3) t.push(n - was); was = n; } t.sort((a, b) => a - b); return +t[t.length >> 1]!.toFixed(1); };
   const s2 = new THREE.Scene(), c2 = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1), VS = 'void main(){ gl_Position = vec4(position.xy, 0.0, 1.0); }', mk = (f: string): THREE.ShaderMaterial => new THREE.ShaderMaterial({ vertexShader: VS, fragmentShader: f, depthTest: false, depthWrite: false, transparent: true, blending: THREE.AdditiveBlending, toneMapped: false });
-  const paint = mk('void main(){ gl_FragColor = vec4(.001); }'), think = mk('void main(){ vec4 a = gl_FragCoord.xyxy * .001, b = a.yxwz; for (int i = 0; i < 512; i++) { a = a * b + .37; b = b * a - .21; } gl_FragColor = clamp(a, 0.0, .001); }'), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), paint); quad.frustumCulled = false; s2.add(quad);
+  const paint = mk('void main(){ gl_FragColor = vec4(.001); }'), think = mk('void main(){ vec4 a = gl_FragCoord.xyxy * vec4(.001, .0013, .0007, .0017) + vec4(.1, .2, .3, .4), b = a.wzyx * vec4(.9, .7, .8, .6); for (int i = 0; i < 1024; i++) { a = a * b + vec4(.37, .31, .29, .23); b = b * a.yzwx - vec4(.21, .17, .13, .11); } gl_FragColor = clamp(a, 0.0, .001); }'), quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), paint); quad.frustumCulled = false; s2.add(quad);
   const keep = R.autoClear, all = (m: THREE.ShaderMaterial, n: number): void => { quad.material = m; R.autoClear = false; R.setRenderTarget(null); for (let i = 0; i < n; i++) R.render(s2, c2); R.autoClear = keep; };
   best(() => all(paint, 1), 1); best(() => all(think, 1), 1); out.empty = best(() => undefined); out.paint100 = best(() => all(paint, 100)); out.think = best(() => all(think, 1)); out.beat = await beat(() => all(paint, 1));
   for (const l of looks) {
     if (late()) break; l.at(); const go = (): void => { R.info.reset(); post.render(scene, cam); }, r: Record<string, number> = {}; best(go, 2); r.all = best(go, 4); r.calls = R.info.render.calls;
+    { let js = 0; for (let i = 0; i < 6; i++) { const t = performance.now(); go(); js += performance.now() - t; done(); } r.js = +(js / 6).toFixed(1); } // how long our own side takes to hand the picture over
     for (const [k, os] of Object.entries(parts)) { if (late()) break; const was = os.map(o => o.visible); if (!was.some(Boolean)) continue; os.forEach(o => { o.visible = false; }); r['no ' + k] = best(go); os.forEach((o, i) => { o.visible = was[i]!; }); }
     if (!late()) { const a = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; r['no shadow drawing'] = best(go); R.shadowMap.autoUpdate = a; }
     for (const [v, k] of [[1, 'no stone depth'], [2, 'plain ground']] as const) if (!late()) { cut.value = v; r[k] = best(go); } cut.value = 0;
