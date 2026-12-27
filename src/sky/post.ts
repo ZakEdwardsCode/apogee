@@ -14,6 +14,7 @@ export class Post {
     this.quad = new THREE.Mesh(new THREE.PlaneGeometry(2, 2), this.mix); this.quad.frustumCulled = false; this.scene.add(this.quad); }
   /** smoother edges cost the most; the picture size never changes */
   smooth(n: number): void { if (this.rt.samples !== n) { this.rt.samples = n; this.rt.dispose(); } }
+  get edges(): number { return this.rt.samples; }
   size(): void { const s = this.R.getDrawingBufferSize(new THREE.Vector2()); this.rt.setSize(s.x, s.y); let w = s.x, h = s.y; for (const c of this.chain) { w = Math.max(2, Math.ceil(w / 2)); h = Math.max(2, Math.ceil(h / 2)); c.setSize(w, h); } this.ray.setSize(this.chain[1]!.width, this.chain[1]!.height); }
   private go(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true): void { this.quad.material = m; this.R.setRenderTarget(to); this.R.autoClear = clear; this.R.render(this.scene, this.cam); this.R.autoClear = true; }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera): void {

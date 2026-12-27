@@ -4,7 +4,8 @@ import { BLOCK, CELL, COVER, DETAIL, DN, DS, CRAG, LUMP, H, HALF, HEIGHT, HI, LO
 import { hazy, SKYU, U } from './air';
 import { MEADOW } from './plants';
 const G = 32, MIN = 10, MAX = 1700;
-export interface Land { group: THREE.Group; update(cam: THREE.PerspectiveCamera): number; tex: { h: THREE.DataTexture; d: THREE.DataTexture; n: THREE.DataTexture; l: THREE.DataTexture } }
+/** only for timing on the console: 0 as it should be, 1 without stones standing out, 2 plain */ export const CUT = { value: 0 };
+export interface Land { group: THREE.Group; ground: THREE.Mesh; sea: THREE.Mesh; pics: THREE.Texture[]; update(cam: THREE.PerspectiveCamera): number; tex: { h: THREE.DataTexture; d: THREE.DataTexture; n: THREE.DataTexture; l: THREE.DataTexture } }
 /** what the ground can be made of, in the order the picture holds them, and how many metres one picture covers */
 const GRASS = 0, FOREST = 1, SAND = 2, CLIFF = 3, RED = 5, STRATA = 6, SNOW = 7, DARK = 8, CINDER = 9, GRAVEL = 10, GREY = 11, ACROSS = [7, 4.5, 6, 8, 34, 6, 11, 9, 8, 3.4, 5, 9],
   /** how far each one stands up and sinks in, in metres: seen from the side, high parts slide over low ones, as real stones do */ DEEP = [.05, .07, .03, .34, .3, .10, .34, .04, .30, .07, .09, .32];
@@ -19,7 +20,7 @@ export async function makeLand(aniso: number): Promise<Land> {
   const lean = new Uint8Array(DN * DN * 4), st = 2 * DS / DN; for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const at = (a: number, b: number, c: number): number => DETAIL[((b & (DN - 1)) * DN + (a & (DN - 1))) * 2 + c]!, k = (j * DN + i) * 4; for (let c = 0; c < 2; c++) { lean[k + c * 2] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(i + 1, j, c) - at(i - 1, j, c)) / st)); lean[k + c * 2 + 1] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(i, j + 1, c) - at(i, j - 1, c)) / st)); } }
   const tl = new THREE.DataTexture(lean, DN, DN, THREE.RGBAFormat); tl.wrapS = tl.wrapT = THREE.RepeatWrapping; tl.magFilter = THREE.LinearFilter; tl.minFilter = THREE.LinearMipmapLinearFilter; tl.generateMipmaps = true; tl.anisotropy = 4; tl.needsUpdate = true;
   const [col, nor] = await Promise.all([stack('/assets/sky/ground_c.webp', true, aniso), stack('/assets/sky/ground_n.webp', false, Math.min(4, aniso))]);
-  const uni = { tH: { value: th }, tD: { value: td }, tN: { value: tn }, tC: { value: tc }, tL: { value: tl }, tCol: { value: col }, tNor: { value: nor }, uSunL: { value: U.sun.value } }, high = HEIGHT;
+  const uni = { tH: { value: th }, tD: { value: td }, tN: { value: tn }, tC: { value: tc }, tL: { value: tl }, tCol: { value: col }, tNor: { value: nor }, uSunL: { value: U.sun.value }, uCut: CUT }, high = HEIGHT;
   // a flat patch with a skirt round it, so two sizes side by side never show a crack
   const pos: number[] = [], idx: number[] = [], W = G + 3; for (let j = -1; j <= G + 1; j++) for (let i = -1; i <= G + 1; i++) pos.push(Math.min(G, Math.max(0, i)) / G, i < 0 || j < 0 || i > G || j > G ? 1 : 0, Math.min(G, Math.max(0, j)) / G);
   for (let j = 0; j < W - 1; j++) for (let i = 0; i < W - 1; i++) { const a = j * W + i; if ((i + j) & 1) idx.push(a, a + W, a + 1, a + 1, a + W, a + W + 1); else idx.push(a, a + W, a + W + 1, a, a + W + 1, a + 1); }
@@ -28,7 +29,7 @@ export async function makeLand(aniso: number): Promise<Land> {
     Object.assign(s.uniforms, uni);
     s.vertexShader = s.vertexShader.replace('#include <common>', `#include <common>\nattribute vec3 aQ; varying vec3 vW, vG; varying float vR; uniform vec3 uEye; ${high}`)
       .replace('#include <begin_vertex>', `vec2 q = position.xz * ${G}.0; vec2 w = aQ.xy + position.xz * aQ.z; float d = max(distance(uEye.xz, w), abs(uEye.y - 60.0) * .7), m = smoothstep(aQ.z * 1.25, aQ.z * 1.62, d); vec2 odd = fract(q * .5) * 2.0; w -= odd * m * aQ.z / ${G}.0; vR = hRaw(w).y; float fk = smoothstep(520.0, 240.0, d), hc = hAt(w, fk), ge = max(1.2, aQ.z / ${G}.0); vG = vec3(hc - hAt(w + vec2(ge, 0.0), fk), ge, hc - hAt(w + vec2(0.0, ge), fk)); vG /= length(vG); vec3 transformed = vec3(w.x, hc - position.y * aQ.z * .06, w.y); vW = transformed;`);
-    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vG; varying float vR; uniform sampler2D tN, tC, tL; uniform highp sampler2DArray tCol, tNor; vec3 gN; uniform float uT; uniform vec3 uSunL;
+    s.fragmentShader = s.fragmentShader.replace('#include <common>', `#include <common>\nvarying vec3 vW, vG; varying float vR; uniform sampler2D tN, tC, tL; uniform highp sampler2DArray tCol, tNor; vec3 gN; uniform float uT, uCut; uniform vec3 uSunL;
       ${MEADOW}
       // every material is a photograph with its own bumps. They meet where one stands higher than the other, as stones do in grass.
       const float ACROSS[12] = float[12](${ACROSS.map(v => v.toFixed(1)).join(',')}); const float DEEP[12] = float[12](${DEEP.map(v => v.toFixed(2)).join(',')}); vec3 sC, sB, eyeW; float sW, sH, sS, near, close; vec3 dX, dY;
@@ -36,7 +37,7 @@ export async function makeLand(aniso: number): Promise<Land> {
       vec3 bump(vec3 t, vec3 a, vec3 b){ vec2 n = t.xy * 2.0 - 1.0; return a * n.x + b * n.y; }
       void lay(int k, float w, vec2 p, vec2 px, vec2 py, vec3 a, vec3 b, float deep){ if (w < .012) return; float s = 1.0 / ACROSS[k], f = s * .137; vec2 r = mat2(.8, .6, -.6, .8) * p; vec3 c = vec3(0.0), n = vec3(0.0); float h = 0.0, lit = 1.0;
         // depth: look along the line of sight for the stone that is really in front, then ask whether another stands between it and the sun
-        if (close > .01 && w > .3 && DEEP[k] > .06) { vec3 N = abs(cross(a, b)); float v = slow(p * s * .42) * 7.0, fl = floor(v + .5); vec2 o = fract(vec2(fl * .754, fl * .569)), X = px * s, Y = py * s, e = vec2(dot(eyeW, a), -dot(eyeW, b)) / max(dot(abs(eyeW), N), .35) * DEEP[k] * close; float q = textureGrad(tNor, vec3(p * s + o, k), X, Y).b; vec2 p1 = p + e * (q - .6); q = .5 * (q + textureGrad(tNor, vec3(p1 * s + o, k), X, Y).b); p += e * (q - .6);
+        if (uCut < .5 && close > .01 && w > .3 && DEEP[k] > .06) { vec3 N = abs(cross(a, b)); float v = slow(p * s * .42) * 7.0, fl = floor(v + .5); vec2 o = fract(vec2(fl * .754, fl * .569)), X = px * s, Y = py * s, e = vec2(dot(eyeW, a), -dot(eyeW, b)) / max(dot(abs(eyeW), N), .35) * DEEP[k] * close; float q = textureGrad(tNor, vec3(p * s + o, k), X, Y).b; vec2 p1 = p + e * (q - .6); q = .5 * (q + textureGrad(tNor, vec3(p1 * s + o, k), X, Y).b); p += e * (q - .6);
           vec2 l = vec2(dot(uSunL, a), -dot(uSunL, b)); float over = textureGrad(tNor, vec3((p + l * DEEP[k] * .55) * s + o, k), X, Y).b - q; lit = 1.0 - close * clamp(over * 1.9 - .04, 0.0, .62); r = mat2(.8, .6, -.6, .8) * p; }
         // two shifted copies, swapped in slow patches, so no picture is ever seen twice side by side
         if (near > .01) { float v = slow(p * s * .42) * 7.0, fl = floor(v), m = smoothstep(.30, .70, v - fl); vec2 u = p * s, X = px * s, Y = py * s, o1 = fract(vec2(fl * .754, fl * .569)), o2 = fract(vec2((fl + 1.0) * .754, (fl + 1.0) * .569)); vec3 t = vec3(0.0), q = vec3(0.0); if (m < .99) { t += textureGrad(tNor, vec3(u + o1, k), X, Y).rgb * (1.0 - m); q += textureGrad(tCol, vec3(u + o1, k), X, Y).rgb * (1.0 - m); } if (m > .01) { t += textureGrad(tNor, vec3(u + o2, k), X, Y).rgb * m; q += textureGrad(tCol, vec3(u + o2, k), X, Y).rgb * m; } c += q * near; n += bump(t, a, b) * near; h += t.b * near; }
@@ -48,6 +49,7 @@ export async function makeLand(aniso: number): Promise<Land> {
       .replace('#include <map_fragment>', `
         // the sea is solid colour from thirteen metres down: nothing below that can be seen from above it. Close by only: far off, the two surfaces are too near each other to tell apart, and it would show as a dark line
         if (vW.y < -13.6 && uEye.y > 0.0 && distance(uEye, vW) < 700.0) { gl_FragColor = vec4(0.0, .05, .1, 1.0); return; }
+        if (uCut > 1.5) { gN = vG; diffuseColor.rgb = vec3(.1); } else {
         vec2 uv = (vW.xz + ${(HALF + CELL / 2).toFixed(2)}) / ${SIZE.toFixed(1)}; vec4 nw = texture2D(tN, uv), cv = texture2D(tC, uv); vec3 n0 = normalize(nw.xyz * 2.0 - 1.0); float h = vW.y, dist = distance(uEye, vW); dX = dFdx(vW); dY = dFdy(vW); near = exp(-dist / 95.0); near = smoothstep(.06, .62, near); close = smoothstep(30.0, 12.0, dist); eyeW = (uEye - vW) / dist;
         { vec4 l = texture2D(tL, vW.xz / ${DS.toFixed(1)}) * 2.0 - 1.0; vec2 g = -n0.xz / max(n0.y, .08) + l.xy * vR * ${CRAG.toFixed(2)} + l.zw * min(1.0, vR * 16.0) * ${LUMP.toFixed(2)}; gN = normalize(vec3(-g.x, 1.0, -g.y)); } // what the ground is made of follows the smooth slope, never the flat triangles it is drawn with: those change as you move
         float lean = min(gN.y, n0.y);
@@ -68,7 +70,7 @@ export async function makeLand(aniso: number): Promise<Land> {
         if (red > .5) g *= mix(vec3(1.0), mix(vec3(.80,.66,.62), vec3(1.16,1.10,.98), smoothstep(-.5, .8, sin(h * .19 + mid * 1.7) + .45 * sin(h * .71 + big))), .75 * mix(.4, 1.0, rk));
         g *= mix(vec3(.50,.52,.50), vec3(1.0), smoothstep(.15, 2.1, h + (mid - 1.0) * .8)); g = mix(g, g * vec3(.55,.80,.78), smoothstep(.3, -5.0, h)); g *= mix(1.0, .62 + .6 * sH / max(sW, 1e-4), .55);
         if (vol) { float L = smoothstep(150.0, 95.0, distance(vW.xz, vec2(-260.0, -2700.0))) * smoothstep(312.0, 296.0, h + (mid - 1.0) * 14.0); float v = texture(tNor, vec3(vW.xz / 70.0 + uT * .003, ${CLIFF}.0)).b * 1.0 + texture(tNor, vec3(vW.zx / 31.0 - uT * .005, ${CLIFF}.0)).b * .45; totalEmissiveRadiance += L * mix(vec3(.10,.012,.0), mix(vec3(.85,.10,.004), vec3(2.3,.62,.05), smoothstep(.55, .2, v)), smoothstep(1.0, .55, v)); g *= 1.0 - .85 * L; }
-        diffuseColor.rgb = max(g, vec3(0.0)) * mix(.45, 1.0, cv.a);`)
+        diffuseColor.rgb = max(g, vec3(0.0)) * mix(.45, 1.0, cv.a); }`)
       .replace('vec3 totalEmissiveRadiance = emissive;', '').replace('vec4 diffuseColor = vec4( diffuse, opacity );', 'vec4 diffuseColor = vec4( diffuse, opacity ); vec3 totalEmissiveRadiance = emissive;'); }, 'land');
   const land = new THREE.Mesh(geo, mat); land.frustumCulled = false; land.receiveShadow = true; land.renderOrder = 2; // after everything that stands on it, so ground nobody can see is never painted
 
@@ -99,5 +101,5 @@ export async function makeLand(aniso: number): Promise<Land> {
     if (n < MAX) { const g = got[n] ?? (got[n] = [0, 0, 0, 0]); g[0] = x; g[1] = z; g[2] = s; g[3] = Math.hypot(dx, dz); n++; } };
   /** nearest first: a hill hides what is behind it before that is painted */ const got: [number, number, number, number][] = [], near1 = (a: [number, number, number, number], b: [number, number, number, number]): number => a[3] - b[3];
   const group = new THREE.Group(); group.add(land, sea);
-  return { group, tex: { h: th, d: td, n: tn, l: tl }, update(cam) { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm); n = 0; const e = cam.position; walk(-HALF, -HALF, SIZE, e.x, e.y, e.z, 0); got.length = n; got.sort(near1); for (let i = 0; i < n; i++) { const g = got[i]!; inst.setXYZ(i, g[0], g[1], g[2]); } geo.instanceCount = n; inst.needsUpdate = true; return n; } };
+  return { group, ground: land, sea, pics: [col, nor], tex: { h: th, d: td, n: tn, l: tl }, update(cam) { pm.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); fr.setFromProjectionMatrix(pm); n = 0; const e = cam.position; walk(-HALF, -HALF, SIZE, e.x, e.y, e.z, 0); got.length = n; got.sort(near1); for (let i = 0; i < n; i++) { const g = got[i]!; inst.setXYZ(i, g[0], g[1], g[2]); } geo.instanceCount = n; inst.needsUpdate = true; return n; } };
 }
