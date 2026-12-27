@@ -129,3 +129,6 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
 - `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
 The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.
+
+## The test copy in /lab/
+`public/lab/` is a finished build of the branch `self-test` (`LAB=1 npx vite build`). It is not the game. Left alone on the title screen for a minute, the Xbox opens it, tries each change listed in `public/lab/plan.json`, sends timings and photographs to the log (search for `trial`), and goes back to the game. A new `id` in the plan starts a new round. Nothing should go into the game itself until it has passed there on the Xbox, and `peak-version` is the version to go back to.

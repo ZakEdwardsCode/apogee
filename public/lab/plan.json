@@ -1,0 +1,2 @@
+{"id":"2","spots":[["yard",24,9,0.6,11],["cliff",296,-2053,2.53,14.9],["wood",150,-120,2,10],["jungle",-1650,1180,1,12],["mesa",2850,100,0.5,15],["snow",-2900,-900,2,12],["harbour",1870,-2700,0,18.4]],
+"tries":[{"name":"now","with":"","spots":7},{"name":"quick","with":"quick","spots":7},{"name":"rider","with":"rider","spots":7},{"name":"trees","with":"trees","spots":7},{"name":"all","with":"edges,quick,rider,trees","spots":7},{"name":"nowagain","with":"","spots":7}]}
