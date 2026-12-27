@@ -1,6 +1,5 @@
 /** The player: rig + our body, blended locomotion, foot placement, head look and carrying. */
 import * as THREE from 'three';
-import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { buildBody, type Face, type MatKey, type Mood } from './body';
 import { Gait } from './gait';
@@ -45,7 +44,7 @@ export class Character {
   private blink = 2; private mood: Mood = 'calm'; private moodT = 0; private time = 0; private hipDrop = 0; private slope = new THREE.Quaternion();
   /** the pose exactly as the mixer left it: the mixer only rewrites values that change, so our edits must be undone first */
   private clean: { b: THREE.Object3D; p: THREE.Vector3; q: THREE.Quaternion }[];
-  private face: Face; private meshes: THREE.SkinnedMesh[]; /** see the constructor */ readonly shadow: THREE.SkinnedMesh; private land = 0;
+  private face: Face; private meshes: THREE.SkinnedMesh[]; private land = 0;
 
   static async load(url = '/assets/game/engineer-rig.glb'): Promise<Character> {
     const [g] = await Promise.all([new GLTFLoader().loadAsync(url), document.fonts?.load('800 92px "Rubik Variable"').catch(() => null)]);
@@ -67,8 +66,6 @@ export class Character {
     this.clean = [...this.bones.values()].map((b) => ({ b, p: b.position.clone(), q: b.quaternion.clone() }));
     this.lean.add(rig, ...this.meshes); this.lean.scale.setScalar(SCALE); this.group.add(this.lean, this.mount); this.group.rotation.order = 'YXZ';
     this.group.name = 'engineer';
-    // one plain copy of the whole body, only ever drawn into the shadow picture: one thing to draw there instead of fourteen
-    { const one = this.shadow = new THREE.SkinnedMesh(mergeGeometries(this.meshes.map((m) => { const g = new THREE.BufferGeometry(); for (const n of ['position', 'skinIndex', 'skinWeight']) g.setAttribute(n, m.geometry.attributes[n]!); if (m.geometry.index) g.setIndex(m.geometry.index); return g; }))!, new THREE.MeshBasicMaterial()); one.bind(this.meshes[0]!.skeleton, this.meshes[0]!.bindMatrix); one.frustumCulled = false; one.castShadow = true; one.visible = false; this.lean.add(one); }
     // how it stands, before anything moves
     this.mixer.update(0); this.group.updateMatrixWorld(true); this.bodyY = _a.setFromMatrixPosition(this.bones.get('Body')!.matrixWorld).y; const l = this.legs[0]; this.legLen = _a.setFromMatrixPosition(l.upper.matrixWorld).distanceTo(_b.setFromMatrixPosition(l.lower.matrixWorld)) + _b.distanceTo(_c.copy(l.end).applyMatrix4(l.lower.matrixWorld)); for (const q of this.legs) { q.foot.getWorldQuaternion(q.flat); q.rest = Math.max(0, _a.setFromMatrixPosition(q.foot.matrixWorld).y); }
     for (const c of this.clean) { c.p.copy(c.b.position); c.q.copy(c.b.quaternion); } this.gait.onStep = (k) => { if (this.placed) this.onFootstep?.(k, clamp(this.speed / 5, 0.25, 1)); };

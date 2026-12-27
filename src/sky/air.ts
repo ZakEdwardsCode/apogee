@@ -1,6 +1,5 @@
 /** Light, haze, sky and clouds. The haze is the sky's own colour, so far islands melt into it. */
 import * as THREE from 'three';
-import { STILL, STILLS } from './still';
 export const SUN = new THREE.Vector3(.58, .52, .42).normalize();
 export const U = { t: { value: 0 }, sun: { value: SUN }, eye: { value: new THREE.Vector3() }, /** who the camera is looking at: leaves never come between */ me: { value: new THREE.Vector3(0, -999, 0) }, hush: { value: 0 }, /** 0 day .. 1 night */ night: { value: 0 }, /** 0 clear .. 1 storm */ storm: { value: 0 } };
 /** the colours of this moment, worked out once a frame by setHour() */
@@ -27,14 +26,12 @@ vec3 skyCol(vec3 d){ float h = max(d.y + max(uEye.y, 0.0) / 105000.0, 0.0), s = 
 export const SKYU = { cTop: L.top, cLow: L.low, cRim: L.rim, cGlow: L.glow, uFlash: L.flash, cLit: L.lit };
 /** every material in this world hazes the same way */
 export function installHaze(): void {
-  THREE.ShaderChunk.fog_pars_vertex = 'varying vec3 vHazeP;'; THREE.ShaderChunk.fog_vertex = '{ vec4 hz = mCam * mvPosition; vHazeP = hz.xyz; }' /* mCam comes from shared.ts. Working it out here, for every corner of every leaf, was the dearest line in the game */;
+  THREE.ShaderChunk.fog_pars_vertex = 'varying vec3 vHazeP;'; THREE.ShaderChunk.fog_vertex = '{ vec4 hz = inverse(viewMatrix) * mvPosition; vHazeP = hz.xyz; }';
   THREE.ShaderChunk.fog_pars_fragment = `varying vec3 vHazeP; uniform vec3 uSun; uniform vec3 uEye; ${skyFn}
     vec4 hazeOf(vec3 p){ vec3 d = p - uEye; float L = length(d); d /= max(L, .001); float lo = min(uEye.y, p.y), hi = max(uEye.y, p.y), top_ = max(hi - max(lo, 0.0), 1.0), thin = (exp(-max(lo, 0.0) / 900.0) - exp(-(max(lo, 0.0) + top_) / 900.0)) * 900.0 / top_; return vec4(skyCol(normalize(vec3(d.x, max(d.y, .015) , d.z))), 1.0 - exp(-pow(L * thin / 7600.0, 1.3))); }`;
   THREE.ShaderChunk.fog_fragment = '{ vec4 hz = hazeOf(vHazeP); gl_FragColor.rgb = mix(gl_FragColor.rgb, hz.rgb, hz.a); }';
   // shadows fade away towards the edge of where they are worked out, instead of stopping at a line
   THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replaceAll('return mix( 1.0, shadow, shadowIntensity );', '{ vec2 eg = abs(shadowCoord.xy * 2.0 - 1.0); shadow = mix(shadow, 1.0, smoothstep(.78, .98, max(eg.x, eg.y))); } return mix( 1.0, shadow, shadowIntensity );');
-  // what stands still has its shadows in pictures of their own (shade.ts); the three.js one holds only what moves
-  THREE.ShaderChunk.shadowmap_pars_fragment = THREE.ShaderChunk.shadowmap_pars_fragment.replace('#ifdef USE_SHADOWMAP', `#ifdef USE_SHADOWMAP\n${STILLS}`); THREE.ShaderChunk.lights_fragment_begin = THREE.ShaderChunk.lights_fragment_begin.replace(/directLight\.color \*= \( directLight\.visible && receiveShadow \) \? (getShadow\( directionalShadowMap[^;]*?\)) : 1\.0;/, 'directLight.color *= receiveShadow ? $1 * stillOf(vHazeP) : hillOf(vHazeP);');
   // haze works in the picture's own light, so it goes in before the tones are set
   for (const k of ['meshlambert_frag', 'meshphysical_frag', 'meshbasic_frag'] as const) THREE.ShaderChunk[k] = THREE.ShaderChunk[k].replace('#include <fog_fragment>', '').replace('#include <tonemapping_fragment>', '#include <fog_fragment>\n#include <tonemapping_fragment>');
 }
@@ -43,7 +40,7 @@ export function installHaze(): void {
 export function clearView(s: { uniforms: Record<string, THREE.IUniform>; fragmentShader: string }): void { s.uniforms.uMe = U.me; s.fragmentShader = s.fragmentShader.replace('#include <common>', '#include <common>\nuniform vec3 uMe;').replace('#include <clipping_planes_fragment>', `#include <clipping_planes_fragment>
   { vec3 L = uMe - uEye, q = vHazeP - uEye; float D = dot(L, L); if (D < 900.0 && dot(q, q) < D + 9.0) { float n = fract(52.9829 * fract(dot(gl_FragCoord.xy, vec2(.06711056, .00583715)))), k = dot(q, L) / D, u = clamp(k, 0.0, 1.0), r = length(q - L * u); if (k < .93 && r < mix(1.7, .8, u) + n * 1.5) discard; } }`); }
 export function hazy<T extends THREE.Material>(m: T, edit?: (s: { uniforms: Record<string, THREE.IUniform>; vertexShader: string; fragmentShader: string }) => void, key = ''): T {
-  const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; s.uniforms.uNight = U.night; Object.assign(s.uniforms, SKYU, STILL); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(.3,.55,.15))) * vec3(1.06,1.0,.92), reflectedLight.indirectDiffuse, .62) * 2.15;'); edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
+  const was = m.onBeforeCompile; m.onBeforeCompile = (s, r) => { was.call(m, s, r); s.uniforms.uSun = U.sun; s.uniforms.uEye = U.eye; s.uniforms.uT = U.t; s.uniforms.uNight = U.night; Object.assign(s.uniforms, SKYU); s.fragmentShader = s.fragmentShader.replace('#include <aomap_fragment>', '#include <aomap_fragment>\n reflectedLight.indirectDiffuse = mix(vec3(dot(reflectedLight.indirectDiffuse, vec3(.3,.55,.15))) * vec3(1.06,1.0,.92), reflectedLight.indirectDiffuse, .5) * 1.55;'); edit?.(s); }; const k = m.customProgramCacheKey(); m.customProgramCacheKey = () => k + key; return m;
 }
 export function makeSky(): THREE.Mesh {
   const m = new THREE.ShaderMaterial({ side: THREE.BackSide, depthWrite: false, depthTest: true, uniforms: { ...SKYU, uSun: U.sun, uT: U.t, uEye: U.eye, uNight: U.night, uStorm: U.storm }, vertexShader: 'varying vec3 vD; void main(){ vD = position; vec4 p = projectionMatrix * mat4(mat3(viewMatrix)) * vec4(position, 1.0); gl_Position = p.xyww; }',
