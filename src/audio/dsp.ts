@@ -9,7 +9,9 @@ export function rng(seed: number): () => number {
 
 export interface Buffers { white: AudioBuffer; pink: AudioBuffer; brown: AudioBuffer; crackle: AudioBuffer; room: AudioBuffer; valley: AudioBuffer }
 
-const cache = new WeakMap<Ctx, Buffers>();
+const cache = new Map<number, Buffers>();
+/** made while the game is still loading, so the first press of a button does not stop the picture */
+export function readyBuffers(): void { try { const c = new AudioContext(), rate = c.sampleRate; void c.close(); buffers(new OfflineAudioContext(1, 1, rate)); } catch { /* it will be made when it is needed */ } }
 
 /** Removes DC, crossfades the ends so the loop has no seam, and scales to a known RMS. */
 function polish(d: Float32Array, n: number, rms: number): Float32Array<ArrayBuffer> {
@@ -26,7 +28,7 @@ function polish(d: Float32Array, n: number, rms: number): Float32Array<ArrayBuff
 }
 
 export function buffers(ctx: Ctx): Buffers {
-  const hit = cache.get(ctx); if (hit) return hit;
+  const hit = cache.get(ctx.sampleRate); if (hit) return hit;
   const sr = ctx.sampleRate, r = rng(20260);
   const make = (sec: number, rms: number, gen: () => number): AudioBuffer => {
     const n = Math.floor(sec * sr), x = Math.floor(.25 * sr), raw = new Float32Array(n + x);
@@ -54,7 +56,7 @@ export function buffers(ctx: Ctx): Buffers {
     return level;
   });
   const b = { white, pink, brown, crackle, room: impulse(ctx, .9, 4.2, 5200, 1, 11), valley: impulse(ctx, 4.2, 1.5, 1500, .35, 12, [.42, .95, 1.55, 2.3]) };
-  cache.set(ctx, b); return b;
+  cache.set(ctx.sampleRate, b); return b;
 }
 
 /** Synthetic reverb. `slaps` adds discrete late echoes, such as hills answering back. */

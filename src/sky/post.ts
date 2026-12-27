@@ -1,6 +1,7 @@
 /** The last touch on the picture: bright things glow, and the low sun throws rays. No grain, no sharpening, always full size. */
 import * as THREE from 'three';
 import { SUN, U } from './air';
+import { sendShared } from './shared';
 const VS = 'varying vec2 v; void main(){ v = position.xy * .5 + .5; gl_Position = vec4(position.xy, 0.0, 1.0); }';
 export class Post {
   private rt: THREE.WebGLRenderTarget; private chain: THREE.WebGLRenderTarget[] = []; private ray: THREE.WebGLRenderTarget; private scene = new THREE.Scene(); private cam = new THREE.OrthographicCamera(-1, 1, 1, -1, 0, 1); private quad: THREE.Mesh; private down: THREE.ShaderMaterial; private up: THREE.ShaderMaterial; private rays: THREE.ShaderMaterial; private mix: THREE.ShaderMaterial; private p = new THREE.Vector3();
@@ -18,7 +19,7 @@ export class Post {
   size(): void { const s = this.R.getDrawingBufferSize(new THREE.Vector2()); this.rt.setSize(s.x, s.y); let w = s.x, h = s.y; for (const c of this.chain) { w = Math.max(2, Math.ceil(w / 2)); h = Math.max(2, Math.ceil(h / 2)); c.setSize(w, h); } this.ray.setSize(this.chain[1]!.width, this.chain[1]!.height); }
   private go(m: THREE.ShaderMaterial, to: THREE.WebGLRenderTarget | null, clear = true): void { this.quad.material = m; this.R.setRenderTarget(to); this.R.autoClear = clear; this.R.render(this.scene, this.cam); this.R.autoClear = true; }
   render(scene: THREE.Scene, cam: THREE.PerspectiveCamera): void {
-    const R = this.R, C = this.chain; R.setRenderTarget(this.rt); R.render(scene, cam); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; let src = this.rt; C.forEach((c, i) => { this.down.uniforms.t!.value = src.texture; this.down.uniforms.px!.value.set(1 / src.width, 1 / src.height); this.down.uniforms.first!.value = i ? 0 : 1; this.go(this.down, c); src = c; });
+    const R = this.R, C = this.chain; sendShared(cam); R.setRenderTarget(this.rt); R.render(scene, cam); const sh = R.shadowMap.autoUpdate; R.shadowMap.autoUpdate = false; let src = this.rt; C.forEach((c, i) => { this.down.uniforms.t!.value = src.texture; this.down.uniforms.px!.value.set(1 / src.width, 1 / src.height); this.down.uniforms.first!.value = i ? 0 : 1; this.go(this.down, c); src = c; });
     this.p.copy(cam.position).addScaledVector(SUN, 1000).project(cam); const inF = this.p.z < 1, edge = Math.max(Math.abs(this.p.x), Math.abs(this.p.y)), k = inF ? THREE.MathUtils.smoothstep(1.5 - edge, 0, .7) * (1 - U.storm.value) * (.9 - .7 * U.night.value) * THREE.MathUtils.lerp(1, .35, THREE.MathUtils.smoothstep(SUN.y, .15, .6)) : 0; if (k > .01) { this.rays.uniforms.t!.value = C[1]!.texture; this.rays.uniforms.s!.value.set(this.p.x * .5 + .5, this.p.y * .5 + .5); this.go(this.rays, this.ray); }
     for (let i = this.levels - 1; i > 0; i--) { this.up.uniforms.t!.value = C[i]!.texture; this.up.uniforms.px!.value.set(1 / C[i]!.width, 1 / C[i]!.height); this.go(this.up, C[i - 1]!, false); } const u = this.mix.uniforms; u.t!.value = this.rt.texture; u.b!.value = C[0]!.texture; u.r!.value = this.ray.texture; u.kr!.value = k * .20; u.kb!.value = .20; this.go(this.mix, null); R.shadowMap.autoUpdate = sh; }
 }
