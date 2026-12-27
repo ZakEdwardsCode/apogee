@@ -1,13 +1,14 @@
 // Turns raw Poly Haven glTF into small meshopt+webp GLBs with LODs. usage: node build_models.mjs [id...]
+// HD=1 makes the console's copies in public/assets/big/models: pictures twice as sharp and far more shape up close. The far copies stay the same, since those are also what you bump into.
 // Node names in the output: v<variant>_l<lod>  (+ _g for the glass/alpha part when a source has several materials they stay as primitives)
 import { NodeIO, Document } from '@gltf-transform/core';
 import { ALL_EXTENSIONS, EXTTextureWebP } from '@gltf-transform/extensions';
 import { weldPrimitive, simplifyPrimitive, meshopt, prune, dedup, unweld } from '@gltf-transform/functions';
-import { MeshoptSimplifier, MeshoptEncoder } from 'meshoptimizer';
+import { MeshoptSimplifier, MeshoptDecoder, MeshoptEncoder } from 'meshoptimizer';
 import sharp from 'sharp'; import fs from 'node:fs'; import path from 'node:path';
-const ROOT = path.resolve(import.meta.dirname, '../..'), SRC = ROOT + '/.asset-cache/ph/model', OUT = ROOT + '/public/assets/world/models';
+const ROOT = path.resolve(import.meta.dirname, '../..'), SRC = ROOT + '/.asset-cache/ph/model', HD = !!process.env.HD, OUT = ROOT + (HD ? '/public/assets/big/models' : '/public/assets/world/models');
 fs.mkdirSync(OUT, { recursive: true }); await MeshoptSimplifier.ready; await MeshoptEncoder.ready;
-const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder });
+const io = new NodeIO().registerExtensions(ALL_EXTENSIONS).registerDependencies({ 'meshopt.encoder': MeshoptEncoder, 'meshopt.decoder': MeshoptDecoder });
 // kind: solid -> simplify; plant -> thin leaves then simplify a little. tris per lod.
 const R = (tex, lods, o = {}) => ({ kind: 'solid', tex, lods, ...o }), P = (tex, lods, o = {}) => ({ kind: 'plant', tex, lods, ...o });
 const SPEC = {
@@ -39,6 +40,7 @@ const tri = p => p.getIndices().getCount() / 3;
 const credits = {};
 for (const [id, S] of Object.entries(SPEC)) {
   if (only.length && !only.includes(id)) continue;
+  const was = S.tex; if (HD) { S.tex = was >= 1024 ? 2048 : 1024; S.lods = S.lods.map((n, i) => i ? n : Math.round(n * (S.kind === 'plant' ? 1.8 : 4))); }
   const src = await io.read(`${SRC}/${id}/${id}.gltf`), root = src.getRoot(); src.createExtension(EXTTextureWebP).setRequired(true);
   const buf = root.listBuffers()[0], scene = root.listScenes()[0];
   let nodes = root.listNodes().filter(n => n.getMesh() && (!S.pick || S.pick.test(n.getName()))); nodes.sort((a, b) => a.getName() < b.getName() ? -1 : 1);
@@ -68,13 +70,14 @@ for (const [id, S] of Object.entries(SPEC)) {
       if (/trunk|branches/.test(nm) && alphas.length === 1 && !/^alpha_alpha/i.test(alphas[0])) af = null;
       if (af && leafy) { const a = await sharp(`${SRC}/${id}/${af}`).resize(S.tex, S.tex).toColourspace('b-w').extractChannel(0).raw().toBuffer(); const rgb = await im.removeAlpha().raw().toBuffer(), o = Buffer.alloc(S.tex * S.tex * 4); for (let i = 0; i < a.length; i++) { o[i * 4] = rgb[i * 3]; o[i * 4 + 1] = rgb[i * 3 + 1]; o[i * 4 + 2] = rgb[i * 3 + 2]; o[i * 4 + 3] = a[i]; } im = sharp(o, { raw: { width: S.tex, height: S.tex, channels: 4 } }); m.setAlphaMode('MASK').setAlphaCutoff(.4).setDoubleSided(true); }
       else { m.setAlphaMode(/glass/.test(nm) ? 'BLEND' : 'OPAQUE'); if (/glass/.test(nm)) m.setBaseColorFactor([1, 1, 1, .25]); }
-      bt.setImage(await im.webp({ quality: 80, alphaQuality: 85, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI('');
+      bt.setImage(await im.webp({ quality: HD ? 90 : 80, alphaQuality: HD ? 95 : 85, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI('');
     }
     const small = S.kind === 'plant'; m.setOcclusionTexture(null);
-    if (small && S.tex <= 512) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setRoughnessFactor(.75).setMetallicFactor(0); }
-    else { const nt = m.getNormalTexture(); if (nt && nt.getMimeType() !== 'image/webp') nt.setImage(await sharp(nt.getImage()).resize(S.tex, S.tex).webp({ quality: 80, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI(''); const mr = m.getMetallicRoughnessTexture(); if (mr && mr.getMimeType() !== 'image/webp') mr.setImage(await sharp(mr.getImage()).resize(S.tex / 2, S.tex / 2).webp({ quality: 75, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI(''); }
+    if (small && was <= 512) { m.setNormalTexture(null); m.setMetallicRoughnessTexture(null); m.setRoughnessFactor(.75).setMetallicFactor(0); }
+    else { const nt = m.getNormalTexture(); if (nt && nt.getMimeType() !== 'image/webp') nt.setImage(await sharp(nt.getImage()).resize(S.tex, S.tex).webp({ quality: HD ? 90 : 80, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI(''); const mr = m.getMetallicRoughnessTexture(); if (mr && mr.getMimeType() !== 'image/webp') mr.setImage(await sharp(mr.getImage()).resize(S.tex / 2, S.tex / 2).webp({ quality: 75, effort: 6 }).toBuffer()).setMimeType('image/webp').setURI(''); }
   }
   await src.transform(dedup(), prune(), meshopt({ encoder: MeshoptEncoder, level: 'medium', quantizePosition: 14, quantizeTexcoord: 12, quantizeNormal: 8 }));
+  if (HD) { const web = await io.read(`${ROOT}/public/assets/world/models/${id}.glb`), cut = r => r.listMaterials().filter(m => m.getAlphaMode() === 'MASK').length; if (cut(web.getRoot()) !== cut(root)) throw new Error(`${id}: the leaf cut-outs are missing, run fetch.py again`); }
   await io.write(`${OUT}/${id}.glb`, src);
   console.log(id, (fs.statSync(`${OUT}/${id}.glb`).size / 1024 | 0) + 'KB', root.listMeshes().map(m => m.getName() + ':' + m.listPrimitives().reduce((s, p) => s + tri(p), 0)).join(' '));
 }

@@ -8,6 +8,8 @@ export class Hud {
   key(k: Key): string { return `<kbd class="k-${k}">${NAME[this.inp.how][k] ?? k}</kbd>`; }
   setHint(parts: [Key | null, string][]): void { const h = parts.map(([k, t]) => `<span>${k ? this.key(k) : ''}${t}</span>`).join(''); if (h !== this.last) { this.last = h; this.hint.innerHTML = h; this.hint.classList.toggle('on', !!h); } }
   setTitle(on: boolean, ready = true): void { this.title.classList.toggle('on', on); this.title.querySelector('b')!.innerHTML = ready ? `${this.key('a')} Start` : 'Making the islands'; }
+  /** a line under the title while something long is going on */
+  busy(t: string): void { this.title.querySelector('b')!.innerHTML = t || 'Making the islands'; }
   arrive(name: string, sub: string): void { this.lines.length = 0; this.place.innerHTML = `<b>${name}</b><i>${sub}</i>`; this.place.classList.add('on'); this.placeT = 4.6; }
   say(who: string, text: string): void { this.lines.push([who, text]); } get talking(): boolean { return this.talkT > 0 || !!this.lines.length; }
   /** the instruments on your wrist: height on the big dial (long hand hundreds, short hand thousands), climb on the small one */

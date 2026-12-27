@@ -129,3 +129,9 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
 - `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
 The computer these run on usually draws in software, so frame rates there mean nothing. The real one is the small counter on the Xbox.
+
+## The console's own map
+- The Xbox app installs a sharper map and models the first time it runs (`src/data/install.ts`), keeps them, and afterwards fetches only files whose fingerprint in `/assets/big.json` changed. Phones and computers use the small pictures in `/assets/sky` and `/assets/world`; add `?hd` to see the console's set on a computer.
+- `tools/world/build_console.py` makes the map pictures, `HD=1 node tools/world/build_models.mjs` the models. Both read the same recipes as the small set. Change a recipe and you must rebuild both sets, or the console and the phone will look different.
+- Plants need their leaf cut-outs, which `fetch.py` downloads separately. Without them bushes come out as black lumps; the model builder stops if they are missing.
+- Never lower picture quality to gain speed. Look at pictures from several places before and after any change.
