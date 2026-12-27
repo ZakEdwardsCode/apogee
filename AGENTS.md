@@ -124,6 +124,7 @@ You ride the rocket, let go at the top and glide. This is what the website and t
 - `WHERE=walk` or `WHERE=fly`, with `SLOW=4`, `node tools/play/run.cjs ./pop.cjs` lists anything that appears or vanishes in view.
 - `node tools/play/run.cjs ./still.cjs` launches at uneven frame times and says how many pixels you jump. Once you are off the stand it must stay under 5.
 - `node tools/play/run.cjs ./lurch.cjs` walks about and lists every frame where the camera jumps. The worst must stay under 1 m.
+- `node tools/play/run.cjs ./hold.cjs` (and with `STEER=1`) launches as a person would and counts how often the rider bounces on the screen. During the burn it must be 0 or 1. Never add shake to the rider or the camera on a ride: the owner hates it.
 - `node tools/play/run.cjs ./levels.cjs` puts the near and far version of each plant side by side. Size and colour must match.
 - `node tools/play/run.cjs ./timing.cjs` shows which part of a frame costs the most.
 - `node tools/live.cjs <address>` checks a finished build as the Xbox and as a phone. It must say GREEN.
