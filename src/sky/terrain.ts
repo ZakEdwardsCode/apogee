@@ -3,26 +3,23 @@ import * as THREE from 'three';
 import { BLOCK, CELL, COVER, DETAIL, DN, DS, CRAG, LUMP, H, HALF, HEIGHT, HI, LO, N, NB, NORMAL, ROCK, SIZE } from './land';
 import { hazy, SKYU, U } from './air';
 import { MEADOW } from './plants';
-import { bigStack, installed } from '../data/install';
 const G = 32, MIN = 10, MAX = 1700;
 /** only for timing on the console: 0 as it should be, 1 without stones standing out, 2 plain */ export const CUT = { value: 0 };
 export interface Land { group: THREE.Group; ground: THREE.Mesh; sea: THREE.Mesh; pics: THREE.Texture[]; update(cam: THREE.PerspectiveCamera): number; tex: { h: THREE.DataTexture; d: THREE.DataTexture; n: THREE.DataTexture; l: THREE.DataTexture } }
 /** what the ground can be made of, in the order the picture holds them, and how many metres one picture covers */
-const GRASS = 0, FOREST = 1, SAND = 2, CLIFF = 3, RED = 5, STRATA = 6, SNOW = 7, DARK = 8, CINDER = 9, GRAVEL = 10, GREY = 11, ACROSS = [7, 4.5, 6, 8, 34, 6, 11, 9, 9, 3.4, 5, 10],
-  /** how far each one stands up and sinks in, in metres: seen from the side, high parts slide over low ones, as real stones do */ DEEP = [.05, .07, .03, .34, .3, .10, .34, .04, .20, .07, .09, .22];
+const GRASS = 0, FOREST = 1, SAND = 2, CLIFF = 3, RED = 5, STRATA = 6, SNOW = 7, DARK = 8, CINDER = 9, GRAVEL = 10, GREY = 11, ACROSS = [7, 4.5, 6, 8, 34, 6, 11, 9, 8, 3.4, 5, 9],
+  /** how far each one stands up and sinks in, in metres: seen from the side, high parts slide over low ones, as real stones do */ DEEP = [.05, .07, .03, .34, .3, .10, .34, .04, .30, .07, .09, .32];
 export async function stack(url: string, srgb: boolean, aniso: number): Promise<THREE.DataArrayTexture> {
   const im = await createImageBitmap(await (await fetch(url)).blob(), { colorSpaceConversion: 'none', premultiplyAlpha: 'none' }), W = im.width, n = im.height / W, c = document.createElement('canvas'); c.width = W; c.height = W; const g = c.getContext('2d', { willReadFrequently: true })!, d = new Uint8Array(W * W * 4 * n);
   for (let i = 0; i < n; i++) { g.drawImage(im, 0, -i * W); d.set(g.getImageData(0, 0, W, W).data, i * W * W * 4); } im.close();
   const t = new THREE.DataArrayTexture(d as Uint8Array<ArrayBuffer>, W, W, n); t.format = THREE.RGBAFormat; t.wrapS = t.wrapT = THREE.RepeatWrapping; t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = aniso; if (srgb) t.colorSpace = THREE.SRGBColorSpace; t.needsUpdate = true; t.onUpdate = () => { (t.image as { data: unknown }).data = null; t.onUpdate = null; }; return t; }
-/** the console's own copy when it is installed, the website's otherwise */
-export const pictures = async (set: 'ground' | 'built', kind: 'c' | 'n', n: number, aniso: number): Promise<THREE.Texture> => { if (installed()) try { return await bigStack(`${set}_${kind}`, n, kind === 'c', aniso); } catch (e) { console.warn(e); } return stack(`/assets/sky/${set}_${kind}.webp`, kind === 'c', aniso); };
 export async function makeLand(aniso: number): Promise<Land> {
   const two = new Float32Array(N * N * 2); for (let k = 0; k < N * N; k++) { two[k * 2] = H[k]!; two[k * 2 + 1] = ROCK[k]!; } const exact = (d: Float32Array, w: number): THREE.DataTexture => { const t = new THREE.DataTexture(d as Float32Array<ArrayBuffer>, w, w, THREE.RGFormat, THREE.FloatType); t.magFilter = t.minFilter = THREE.NearestFilter; t.needsUpdate = true; return t; }, th = exact(two, N), td = exact(DETAIL, DN);
   const rgba = (d: Uint8Array): THREE.DataTexture => { const t = new THREE.DataTexture(d as Uint8Array<ArrayBuffer>, N, N, THREE.RGBAFormat); t.magFilter = THREE.LinearFilter; t.minFilter = THREE.LinearMipmapLinearFilter; t.generateMipmaps = true; t.anisotropy = 4; t.needsUpdate = true; return t; }, tn = rgba(NORMAL), tc = rgba(COVER);
   // which way the crags and lumps lean, so light finds them at any distance
   const lean = new Uint8Array(DN * DN * 4), st = 2 * DS / DN; for (let j = 0; j < DN; j++) for (let i = 0; i < DN; i++) { const at = (a: number, b: number, c: number): number => DETAIL[((b & (DN - 1)) * DN + (a & (DN - 1))) * 2 + c]!, k = (j * DN + i) * 4; for (let c = 0; c < 2; c++) { lean[k + c * 2] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(i + 1, j, c) - at(i - 1, j, c)) / st)); lean[k + c * 2 + 1] = 127.5 + 127.5 * Math.max(-1, Math.min(1, (at(i, j + 1, c) - at(i, j - 1, c)) / st)); } }
   const tl = new THREE.DataTexture(lean, DN, DN, THREE.RGBAFormat); tl.wrapS = tl.wrapT = THREE.RepeatWrapping; tl.magFilter = THREE.LinearFilter; tl.minFilter = THREE.LinearMipmapLinearFilter; tl.generateMipmaps = true; tl.anisotropy = 4; tl.needsUpdate = true;
-  const [col, nor] = await Promise.all([pictures('ground', 'c', 12, aniso), pictures('ground', 'n', 12, Math.min(4, aniso))]);
+  const [col, nor] = await Promise.all([stack('/assets/sky/ground_c.webp', true, aniso), stack('/assets/sky/ground_n.webp', false, Math.min(4, aniso))]);
   const uni = { tH: { value: th }, tD: { value: td }, tN: { value: tn }, tC: { value: tc }, tL: { value: tl }, tCol: { value: col }, tNor: { value: nor }, uSunL: { value: U.sun.value }, uCut: CUT }, high = HEIGHT;
   // a flat patch with a skirt round it, so two sizes side by side never show a crack
   const pos: number[] = [], idx: number[] = [], W = G + 3; for (let j = -1; j <= G + 1; j++) for (let i = -1; i <= G + 1; i++) pos.push(Math.min(G, Math.max(0, i)) / G, i < 0 || j < 0 || i > G || j > G ? 1 : 0, Math.min(G, Math.max(0, j)) / G);
@@ -69,7 +66,7 @@ export async function makeLand(aniso: number): Promise<Land> {
         g *= mix(.80, 1.20, clamp(big * .5, 0.0, 1.0)) * mix(.90, 1.10, mid - .5); g = mix(g, g * vec3(1.32,1.05,.72), green * low * soft * smoothstep(1.02, 1.45, big) * .75); if (jun) g *= mix(vec3(1.0), vec3(.72,.92,.70), green * .8);
         { float mw = meadow(vW.xz) * smoothstep(.90, .96, gN.y) * soft * low * green * (1.0 - cv.b * .8); vec3 pc = petal(vW.xz, .5); float sp2 = texture(tNor, vec3(vW.xz / 1.7, ${GRASS}.0)).b * 2.0; g = mix(g, pc * pc * .55 + g * .4, mw * mix(.55, .16 * smoothstep(.6, 1.4, sp2), near)); }
         g = mix(g, mix(g * .7, vec3(.050,.115,.024), .55), wood * low * soft * smoothstep(140.0, 700.0, dist));
-        { float moss = green * bare * smoothstep(.30, .70, gN.y + (mid - 1.0) * .5) * smoothstep(3.0, 9.0, h) * (peak ? .35 : jun ? .85 : .6); g = mix(g, vec3(.085,.135,.030) * (.5 + 1.1 * sH / max(sW, 1e-4)), moss); }
+        { float moss = green * bare * smoothstep(.10, .55, gN.y + (mid - 1.0) * .5) * smoothstep(3.0, 9.0, h) * (peak ? .35 : jun ? .85 : .6); g = mix(g, vec3(.085,.135,.030) * (.5 + 1.1 * sH / max(sW, 1e-4)), moss); }
         if (red > .5) g *= mix(vec3(1.0), mix(vec3(.80,.66,.62), vec3(1.16,1.10,.98), smoothstep(-.5, .8, sin(h * .19 + mid * 1.7) + .45 * sin(h * .71 + big))), .75 * mix(.4, 1.0, rk));
         g *= mix(vec3(.50,.52,.50), vec3(1.0), smoothstep(.15, 2.1, h + (mid - 1.0) * .8)); g = mix(g, g * vec3(.55,.80,.78), smoothstep(.3, -5.0, h)); g *= mix(1.0, .62 + .6 * sH / max(sW, 1e-4), .55);
         if (vol) { float L = smoothstep(150.0, 95.0, distance(vW.xz, vec2(-260.0, -2700.0))) * smoothstep(312.0, 296.0, h + (mid - 1.0) * 14.0); float v = texture(tNor, vec3(vW.xz / 70.0 + uT * .003, ${CLIFF}.0)).b * 1.0 + texture(tNor, vec3(vW.zx / 31.0 - uT * .005, ${CLIFF}.0)).b * .45; totalEmissiveRadiance += L * mix(vec3(.10,.012,.0), mix(vec3(.85,.10,.004), vec3(2.3,.62,.05), smoothstep(.55, .2, v)), smoothstep(1.0, .55, v)); g *= 1.0 - .85 * L; }

@@ -20,8 +20,6 @@ for i in ids:
     else:
         g = m['gltf'][res if res in m['gltf'] else '1k']['gltf']
         jobs.append((g['url'], f'{ROOT}/model/{i}/{i}.gltf', g['size']))
-        for k, v in m.items():  # leaf cut-outs are not part of the glTF
-            if k == 'Alpha': f = v[res if res in v else '1k']['png']; jobs.append((f['url'], f'{ROOT}/model/{i}/alpha_alpha.png', f['size']))
         for n, f in g['include'].items(): jobs.append((f['url'], f'{ROOT}/model/{i}/{n}', f['size']))
 def run(j):
     try: dl(*j)

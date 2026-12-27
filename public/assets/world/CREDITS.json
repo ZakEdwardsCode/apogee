@@ -919,24 +919,6 @@
    "licence": "CC0-1.0",
    "url": "https://polyhaven.com/a/cobblestone_floor_08",
    "changes": "resized, recoloured, re-encoded into assets/sky"
-  },
-  {
-   "id": "marble_cliff_02",
-   "kind": "texture",
-   "name": "Marble Cliff 02",
-   "author": "Amal Kumar",
-   "licence": "CC0-1.0",
-   "url": "https://polyhaven.com/a/marble_cliff_02",
-   "changes": "resized, recoloured, re-encoded"
-  },
-  {
-   "id": "marble_cliff_06",
-   "kind": "texture",
-   "name": "Marble Cliff 06",
-   "author": "Amal Kumar",
-   "licence": "CC0-1.0",
-   "url": "https://polyhaven.com/a/marble_cliff_06",
-   "changes": "resized, recoloured, re-encoded"
   }
  ],
  "own": [
