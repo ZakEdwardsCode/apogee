@@ -2,7 +2,7 @@
 export type Key = 'a' | 'b' | 'x' | 'y' | 'go' | 'lt' | 'view' | 'menu' | 'lb' | 'rb';
 const PAD: Record<Key, number> = { a: 0, b: 1, x: 2, y: 3, go: 7, lt: 6, view: 8, menu: 9, lb: 4, rb: 5 }, KEYS: Record<string, Key> = { Space: 'a', Enter: 'a', KeyF: 'x', KeyE: 'x', KeyR: 'go', ShiftLeft: 'go', Escape: 'menu', Tab: 'view', KeyV: 'view', KeyQ: 'b', KeyB: 'b', KeyY: 'y' };
 export class Input {
-  mx = 0; my = 0; lx = 0; ly = 0; how: 'pad' | 'keys' | 'touch' = 'pad'; private held = new Set<string>(); private touch = new Set<Key>(); private was = new Set<Key>(); private now = new Set<Key>(); private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }; private drag = { id: -1, x: 0, y: 0 }; private dx = 0; private dy = 0; any = false;
+  mx = 0; my = 0; lx = 0; ly = 0; how: 'pad' | 'keys' | 'touch' = 'pad'; private held = new Set<string>(); private touch = new Set<Key>(); private was = new Set<Key>(); private now = new Set<Key>(); private stick = { id: -1, x: 0, y: 0, dx: 0, dy: 0 }; private drag = { id: -1, x: 0, y: 0 }; private dx = 0; private dy = 0; any = false; /** walks by itself while the console is testing */ auto: { x: number; y: number } | null = null;
   constructor(el: HTMLElement) {
     if (matchMedia('(pointer: coarse)').matches) this.how = 'touch'; else if (!navigator.getGamepads?.().some(Boolean)) this.how = 'keys';
     window.addEventListener('keydown', e => { if (KEYS[e.code] || /^(Key[WASD]|Arrow)/.test(e.code)) e.preventDefault(); this.held.add(e.code); this.how = 'keys'; this.any = true; }); window.addEventListener('keyup', e => this.held.delete(e.code)); window.addEventListener('blur', () => this.held.clear());
@@ -15,7 +15,9 @@ export class Input {
     [this.was, this.now] = [this.now, this.was]; this.now.clear(); let mx = 0, my = 0, lx = 0, ly = 0; const dead = (v: number): number => Math.abs(v) < .14 ? 0 : (v - Math.sign(v) * .14) / .86;
     for (const g of navigator.getGamepads?.() ?? []) { if (!g?.connected) continue; let used = false; for (const k in PAD) { const b = g.buttons[PAD[k as Key]]; if (b && (b.pressed || b.value > .35)) { this.now.add(k as Key); used = true; } } const ax = g.axes.map(v => dead(v)), dp = (i: number): number => g.buttons[i]?.pressed ? 1 : 0; mx += dp(15) - dp(14); my += dp(13) - dp(12); if (dp(12) || dp(13) || dp(14) || dp(15)) used = true; mx += ax[0] ?? 0; my += ax[1] ?? 0; lx += (ax[2] ?? 0) * 2.5 * dt; ly += (ax[3] ?? 0) * 1.9 * dt; if (used || ax.slice(0, 4).some(v => v)) { this.how = 'pad'; this.any = true; } break; }
     for (const c of this.held) if (KEYS[c]) this.now.add(KEYS[c]!); for (const k of this.touch) this.now.add(k); const d = (...k: string[]): number => k.some(q => this.held.has(q)) ? 1 : 0; mx += d('KeyD', 'ArrowRight') - d('KeyA', 'ArrowLeft'); my += d('KeyS', 'ArrowDown') - d('KeyW', 'ArrowUp');
-    if (this.stick.id >= 0) { const R = Math.min(70, innerHeight * .16); mx += this.stick.dx / R; my += this.stick.dy / R; } lx += this.dx * .0052; ly += this.dy * .0044; this.dx = this.dy = 0; const L = Math.hypot(mx, my), q = L > 1 ? 1 / L : 1; this.mx = mx * q; this.my = my * q; this.lx = lx; this.ly = ly;
+    if (this.stick.id >= 0) { const R = Math.min(70, innerHeight * .16); mx += this.stick.dx / R; my += this.stick.dy / R; } lx += this.dx * .0052; ly += this.dy * .0044; this.dx = this.dy = 0; const L = Math.hypot(mx, my), q = L > 1 ? 1 / L : 1; this.mx = mx * q; this.my = my * q; this.lx = lx; this.ly = ly; if (this.auto) { this.mx = this.auto.x; this.my = this.auto.y; }
   }
+  /** anything pressed at all */
+  get pressed(): boolean { return this.now.size > 0; }
   down(k: Key): boolean { return this.now.has(k); } hit(k: Key): boolean { return this.now.has(k) && !this.was.has(k); } eat(): void { this.was = new Set(this.now); }
 }
