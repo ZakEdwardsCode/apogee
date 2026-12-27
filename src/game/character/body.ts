@@ -3,6 +3,7 @@
  * every surface here is our own, modelled in rig units (the rig is about 4.4 units tall) and rigidly skinned.
  */
 import * as THREE from 'three';
+import { mergeGeometries } from 'three/addons/utils/BufferGeometryUtils.js';
 import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
 import { capsule, fixWinding, lathe, merge, onProfile, patch, profile, slab, superEllipsoid, tube } from './shapes';
 
@@ -257,6 +258,10 @@ export function buildBody(rig: Rig): { meshes: THREE.SkinnedMesh[]; materials: R
   const materials = makeMaterials(), face = new Face(); materials.face.emissiveMap = face.texture; materials.face.map = null; materials.face.alphaMap = null;
   materials.face.blending = THREE.AdditiveBlending;
   const inverses = list.map((b) => b.matrixWorld.clone().invert()), skeleton = new THREE.Skeleton(list, inverses), meshes: THREE.SkinnedMesh[] = [];
+  // eight of the stuffs differ only in colour and shine, so they are drawn as one: each corner carries its own colour and shine instead of asking for a new material
+  const ONE: MatKey[] = ['paint', 'shell', 'accent', 'hat', 'metal', 'dark', 'trim', 'lamp']; { const all: THREE.BufferGeometry[] = []; for (const k of ONE) { const gs = buckets.get(k); if (!gs) continue; buckets.delete(k); const g = merge(gs), m = materials[k], n = g.attributes.position!.count, A = new Float32Array(n * 4), B = new Float32Array(n * 4), E = new Float32Array(n * 3); for (let i = 0; i < n; i++) { A.set([m.color.r, m.color.g, m.color.b, m.roughness], i * 4); B.set([m.metalness, m.clearcoat, m.clearcoatRoughness, m.roughnessMap ? 1 : 0], i * 4); E.set([m.emissive.r * m.emissiveIntensity, m.emissive.g * m.emissiveIntensity, m.emissive.b * m.emissiveIntensity], i * 3); } g.setAttribute('aA', new THREE.BufferAttribute(A, 4)); g.setAttribute('aB', new THREE.BufferAttribute(B, 4)); g.setAttribute('aE3', new THREE.BufferAttribute(E, 3)); all.push(g); }
+    const mat = new THREE.MeshPhysicalMaterial({ roughnessMap: materials.paint.roughnessMap, clearcoat: 1 }); mat.onBeforeCompile = (q) => { q.vertexShader = q.vertexShader.replace('#include <common>', '#include <common>\nattribute vec4 aA, aB; attribute vec3 aE3; varying vec4 vA, vB; varying vec3 vE3;').replace('#include <begin_vertex>', '#include <begin_vertex>\n vA = aA; vB = aB; vE3 = aE3;'); q.fragmentShader = q.fragmentShader.replace('#include <common>', '#include <common>\nvarying vec4 vA, vB; varying vec3 vE3;').replace('#include <map_fragment>', 'diffuseColor.rgb = vA.rgb;').replace('#include <roughnessmap_fragment>', 'float roughnessFactor = vA.a * mix(1.0, texture2D(roughnessMap, vRoughnessMapUv).g, vB.w);').replace('#include <metalnessmap_fragment>', 'float metalnessFactor = vB.x;').replace('#include <emissivemap_fragment>', 'totalEmissiveRadiance = vE3;').replace('#include <lights_physical_fragment>', THREE.ShaderChunk.lights_physical_fragment.replace('material.clearcoat = clearcoat;', 'material.clearcoat = vB.y;').replace('material.clearcoatRoughness = clearcoatRoughness;', 'material.clearcoatRoughness = vB.z;')); }; mat.customProgramCacheKey = () => 'engineer-one';
+    const mesh = new THREE.SkinnedMesh(mergeGeometries(all)!, mat); mesh.name = 'engineer-one'; mesh.bind(skeleton, new THREE.Matrix4()); mesh.frustumCulled = false; mesh.castShadow = mesh.receiveShadow = true; meshes.push(mesh); }
   for (const [k, gs] of buckets) {
     const mesh = new THREE.SkinnedMesh(merge(gs), materials[k]); mesh.name = `engineer-${k}`; mesh.bind(skeleton, new THREE.Matrix4());
     mesh.frustumCulled = false; mesh.castShadow = k !== 'print' && k !== 'face'; mesh.receiveShadow = true; meshes.push(mesh);

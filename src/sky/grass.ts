@@ -9,7 +9,7 @@ import { CELL, HALF, HEIGHT } from './land';
 import { LIE, BAREU } from './plants';
 import { rnd } from './shape';
 import { STILL, STILLS } from './still';
-const FINE = 30000, FAR = 46000, RF = 14, RB = 36, W = 256, ALL = FINE + FAR, ROWS = Math.ceil(ALL / W);
+const FINE = 26000, FAR = 46000, RF = 14, RB = 36, W = 256, ALL = FINE + FAR, ROWS = Math.ceil(ALL / W);
 export interface Lawn { group: THREE.Group; /** where the blades stand and how lit they are: call once a picture, before it is drawn */ update(R: THREE.WebGLRenderer): void; /** the shadows of what moves, as they were last drawn */ moving(map: THREE.Texture, m: THREE.Matrix4): void }
 export function makeLawn(tex: { h: THREE.DataTexture; d: THREE.DataTexture; n: THREE.DataTexture; l: THREE.DataTexture }, cover: THREE.IUniform<THREE.Texture>): Lawn {
   const r = rnd(5), seed = new Float32Array(W * ROWS * 4); for (let i = 0; i < ALL; i++) { const S = i < FINE ? RF * 2 : RB * 2; seed[i * 4] = r() * S; seed[i * 4 + 1] = r() * S; seed[i * 4 + 2] = r() * 6.28; seed[i * 4 + 3] = r(); }
@@ -38,6 +38,6 @@ export function makeLawn(tex: { h: THREE.DataTexture; d: THREE.DataTexture; n: T
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }` }), mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.userData.grass = 1; return mesh; };
-  const group = new THREE.Group(); group.add(layer(0, FINE, RF, 5, 3, .0052, .075), layer(FINE, FAR, RB, 4, 1, .013, .15));
+  const group = new THREE.Group(); group.add(layer(0, FINE, RF, 5, 2, .0054, .080), layer(FINE, FAR, RB, 4, 1, .013, .15));
   return { group, moving(map, m) { sum.uniforms.tS!.value = map; (sum.uniforms.uSM!.value as THREE.Matrix4).copy(m); sum.uniforms.uSh!.value = 1; }, update(R) { if (!group.visible) return; const old = R.getRenderTarget(), auto = R.autoClear; R.autoClear = false; R.setRenderTarget(rt); R.render(room, eye); R.setRenderTarget(old); R.autoClear = auto; } };
 }
