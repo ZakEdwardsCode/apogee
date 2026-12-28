@@ -132,3 +132,10 @@ The computer these run on usually draws in software, so frame rates there mean n
 
 ## The test copy in /lab/
 `public/lab/` is a finished build of the branch `self-test` (`LAB=1 npx vite build`). It is not the game. Left alone on the title screen for a minute, the Xbox opens it, tries each change listed in `public/lab/plan.json`, sends timings and photographs to the log (search for `trial`), and goes back to the game. A new `id` in the plan starts a new round. Nothing should go into the game itself until it has passed there on the Xbox, and `peak-version` is the version to go back to.
+
+## The learning pages in src/book/
+Fourteen small spreadsheets that teach mechanics, maths and Excel with the player's own flights. They open from the menu ("Sums and spreadsheets") and from the flight card ("Work it out"), and are fetched only then, so they cost the game nothing.
+- `lessons.ts`: the words, the cells, the right formula for each question and two wrong ones with the reason. Add a page by adding one entry to the list.
+- `calc.ts`: works out formulas as Excel does. If a page needs a new function, add it here with a test.
+- `book.ts`, `book.css`: the screen. `xlsx.ts`: writes the same pages as an Excel file, on phones and computers only.
+- `book.test.ts` checks that every right answer works and that each wrong one shows something different. At most 11 rows on a page, or it will not fit a phone.
