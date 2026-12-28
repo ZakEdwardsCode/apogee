@@ -134,8 +134,14 @@ The computer these run on usually draws in software, so frame rates there mean n
 `public/lab/` is a finished build of the branch `self-test` (`LAB=1 npx vite build`). It is not the game. Left alone on the title screen for a minute, the Xbox opens it, tries each change listed in `public/lab/plan.json`, sends timings and photographs to the log (search for `trial`), and goes back to the game. A new `id` in the plan starts a new round. Nothing should go into the game itself until it has passed there on the Xbox, and `peak-version` is the version to go back to.
 
 ## The learning pages in src/book/
-Fourteen small spreadsheets that teach mechanics, maths and Excel with the player's own flights. They open from the menu ("Sums and spreadsheets") and from the flight card ("Work it out"), and are fetched only then, so they cost the game nothing.
+Fourteen small spreadsheets that teach mechanics, maths and Excel with the player's own flights. They open from the menu ("Flight spreadsheets"), and are fetched only then, so they cost the game nothing.
 - `lessons.ts`: the words, the cells, the right formula for each question and two wrong ones with the reason. Add a page by adding one entry to the list.
 - `calc.ts`: works out formulas as Excel does. If a page needs a new function, add it here with a test.
 - `book.ts`, `book.css`: the screen. `xlsx.ts`: writes the same pages as an Excel file, on phones and computers only.
 - `book.test.ts` checks that every right answer works and that each wrong one shows something different. At most 11 rows on a page, or it will not fit a phone.
+
+## Grandad's sums in src/sums/
+Edexcel A level Maths mechanics (9MA0, sections 6.1 to 9.1). Every part you build, and each of the five pieces of Number 21, has one sum to finish before the hands get to work. "Not now" leaves without using anything up. All of them can be done again, with new numbers, from "Grandad's notebook" in the menu, and "Work it out" on the flight card asks about that flight.
+- `questions.ts`: one entry for each recipe id in `craft.ts`, `g0` to `g4` for the giant, and `flight`. Use g = 9.8 and three significant figures. The first choice is the right one; the other two are slips people really make, with the reason. A new recipe needs a new sum here and a topic in `plan.ts`.
+- `sum.ts`, `sum.css`: the card. It is fetched when first wanted. If it cannot be fetched, building carries on without it.
+- `sums.test.ts` tries many sets of numbers and works several answers out a second way.
